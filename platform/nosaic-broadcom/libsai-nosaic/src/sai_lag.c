@@ -154,6 +154,21 @@ bcm_gport_t nosaic_lag_gport(int ep)
     return gp;
 }
 
+/* All of a LAG's member ports (an ACL bound to the LAG applies to each). */
+int nosaic_lag_member_pbmp(int ep, bcm_pbmp_t *out)
+{
+    nosaic_lag_t *g = lag_from_ep(ep);
+    int i;
+    if (!g) {
+        return -1;
+    }
+    BCM_PBMP_CLEAR(*out);
+    for (i = 0; i < g->n; i++) {
+        BCM_PBMP_PORT_ADD(*out, g->m[i].port);
+    }
+    return 0;
+}
+
 int nosaic_lag_port_is_member(bcm_port_t port)
 {
     int i, k;
@@ -269,6 +284,7 @@ static int lag_publish(nosaic_lag_t *g)
     printf("NOSAIC-DIAG: lag %d (tid %d): %d of %d members distributing rv=%d\n",
            lag_idx(g), g->tid, n, g->n, rv);
     fflush(stdout);
+    nosaic_acl_lag_changed(NOSAIC_EP_LAG_BIT | lag_idx(g));
     return rv;
 }
 
@@ -461,8 +477,9 @@ static sai_status_t lag_set(nosaic_lag_t *g, const sai_attribute_t *attr)
     case SAI_LAG_ATTR_LABEL_WIDE:
         return SAI_STATUS_SUCCESS; /* a name for humans; nothing to program */
     case SAI_LAG_ATTR_INGRESS_ACL:
+        return nosaic_acl_lag_bind(NOSAIC_EP_LAG_BIT | lag_idx(g), attr->value.oid);
     case SAI_LAG_ATTR_EGRESS_ACL:
-        /* No ACL API yet: only "no ACL" can be honoured. */
+        /* Ingress ACLs only (sai_acl.c). */
         return attr->value.oid == SAI_NULL_OBJECT_ID ? SAI_STATUS_SUCCESS
                                                      : SAI_STATUS_NOT_SUPPORTED;
     default:
@@ -582,6 +599,12 @@ static sai_status_t nosaic_get_lag_attribute(
             break;
         case SAI_LAG_ATTR_TPID:
             attr_list[i].value.u16 = 0x8100;
+            break;
+        case SAI_LAG_ATTR_INGRESS_ACL:
+            attr_list[i].value.oid = nosaic_acl_lag_bound(NOSAIC_EP_LAG_BIT | lag_idx(g));
+            break;
+        case SAI_LAG_ATTR_EGRESS_ACL:
+            attr_list[i].value.oid = SAI_NULL_OBJECT_ID;
             break;
         default:
             return SAI_STATUS_NOT_IMPLEMENTED;

@@ -555,6 +555,12 @@ static sai_status_t nosaic_set_port_attribute(
         rv = bcm_port_untagged_vlan_set(g_nosaic_switch.bcm_unit, p,
                                          (bcm_vlan_t)attr->value.u16);
         return nosaic_bcm_rv_to_sai(rv);
+    case SAI_PORT_ATTR_INGRESS_ACL:
+        return nosaic_acl_port_bind(p, attr->value.oid);
+    case SAI_PORT_ATTR_EGRESS_ACL:
+        /* Ingress ACLs only (sai_acl.c). */
+        return attr->value.oid == SAI_NULL_OBJECT_ID ? SAI_STATUS_SUCCESS
+                                                     : SAI_STATUS_NOT_SUPPORTED;
     default:
         return SAI_STATUS_NOT_IMPLEMENTED;
     }
@@ -644,6 +650,12 @@ static sai_status_t nosaic_get_port_attribute(
             attr_list[i].value.u16 = vid;
             break;
         }
+        case SAI_PORT_ATTR_INGRESS_ACL:
+            attr_list[i].value.oid = nosaic_acl_port_bound(p);
+            break;
+        case SAI_PORT_ATTR_EGRESS_ACL:
+            attr_list[i].value.oid = SAI_NULL_OBJECT_ID;
+            break;
         case SAI_PORT_ATTR_AUTO_NEG_MODE:
             rv = bcm_port_autoneg_get(g_nosaic_switch.bcm_unit, p, &ival);
             if (BCM_FAILURE(rv)) {

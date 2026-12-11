@@ -728,11 +728,23 @@ static sai_status_t nosaic_get_switch_attribute(
             attr_list[i].value.u32 = 1;
             break;
         case SAI_SWITCH_ATTR_ACL_ENTRY_MAXIMUM_PRIORITY:
-            /* No SAI ACL API yet; this is just the range AclOrch needs to
-             * initialise. TD2's FP entry priority is a plain int, so any
-             * sane span works. */
+            /* TD2's FP entry priority is a plain int; sai_acl.c passes the
+             * SAI priority through, so any sane span works. */
             attr_list[i].value.u32 = 16383;
             break;
+        case SAI_SWITCH_ATTR_MAX_ACL_ACTION_COUNT:
+            attr_list[i].value.u32 = 16;
+            break;
+        case SAI_SWITCH_ATTR_ACL_STAGE_INGRESS:
+        case SAI_SWITCH_ATTR_ACL_STAGE_EGRESS: {
+            sai_status_t st = nosaic_acl_stage_capability(
+                attr_list[i].id == SAI_SWITCH_ATTR_ACL_STAGE_INGRESS,
+                &attr_list[i].value.aclcapability);
+            if (st != SAI_STATUS_SUCCESS) {
+                return st;
+            }
+            break;
+        }
         case SAI_SWITCH_ATTR_DEFAULT_TRAP_GROUP:
             /* sai_hostif.c's implicit group 0 -- what a trap with no
              * TRAP_GROUP attribute already lands in. */

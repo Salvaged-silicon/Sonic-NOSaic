@@ -55,9 +55,8 @@ where almost all of the recent work has gone.
   `sai_query_api_version`).
 
 **Not implemented at all yet (status refreshed 2026-12-11):**
-- ⬜ LAG
-- ⬜ ACL. The FP is used internally for trap queues, but there is no
-  SAI_API_ACL.
+- ✅ LAG (2026-12-11, `sai_lag.c`; see item 6 under "Next up").
+- ✅ ACL, ingress (2026-12-11, `sai_acl.c`; see item 8 under "Next up").
 - ⬜ Buffer
 - ⬜ QoS (map/scheduler/WRED)
 - ⬜ Mirror, sFlow, tunnels, and everything else outside the core set
@@ -1077,7 +1076,46 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Also: `tools/nbi-build` didn't compile as committed (`nbi.go` and
      `main.go` both defined the builder); `nbi.go` is removed, and the
      rebuilt tool's output is byte-identical to the old binary's.
-8. ⬜ ACL, then QoS/buffer; async mode (`-z redis_async`).
+8. 🔶 ACL, then QoS/buffer; async mode (`-z redis_async`). **Ingress ACLs
+   work through SONiC on hardware, 2026-12-11.** `sai_acl.c` implements
+   SAI_API_ACL on the ingress FP: tables (one FP group each, qualifier set
+   from the table's FIELD_* attributes), entries, counters, L4 port ranges,
+   table groups/members, and INGRESS_ACL on ports and LAGs.
+   - Tested from CONFIG_DB (`ACL_TABLE`/`ACL_RULE`) with pings and UDP
+     probes from the 7050TX:
+     - L3 table on Ethernet6, DROP ICMP from et7's address: 5/5 -> 0/5,
+       including traffic to the switch's own address (DROP carries
+       CopyToCpuCancel, and the ACL groups sit above the trap group).
+     - Port scoping, with a /28 matching both et7 and et17: bound to
+       Ethernet6 only, only et7 drops; Ethernet16 only, only et17; both,
+       both. Rebinding live works.
+     - Priority: a FORWARD rule at 200 above the /28 deny at 100 lets et7
+       through while et17 stays dropped.
+     - L3V6 table: DROP ICMPv6 from et7's ::113 -> 0/5 with neighbours
+       already resolved; 5/5 once removed.
+     - L4_DST_PORT_RANGE 33434-33534 drops UDP probes; moved to
+       40000-40100 (verified in ASIC_DB), the same probes pass.
+     - Counters exact per rule (packets and bytes, e.g. 25 = the sum of
+       every dropped ping across the scoping runs) via FLEX_COUNTER ACL.
+     - Removing everything leaves no ACL objects and both ports unbound.
+   - The port is qualified as SrcPort, one FP entry per bound port, not
+     with InPorts: NOSaic found the InPorts gate fails open on this family
+     (`nosaic-switch/datapath/common/acl.c`). A rule bound to N ports costs
+     N TCAM entries.
+   - Not done / known gaps:
+     - Egress ACLs: refused; SAI_SWITCH_ATTR_ACL_STAGE_EGRESS reports no
+       actions, so AclOrch says so instead of failing late.
+     - A deny doesn't stop a TTL-1 packet addressed to the switch: the
+       chip's TTL punt isn't the FP copy that CopyToCpuCancel cancels
+       (traceroute's first probe is still answered).
+     - REDIRECT (port, LAG, next hop, next-hop group) and binding to a LAG
+       are implemented but not yet tested on hardware.
+     - Mirror, metadata, DSCP/TC set actions: not implemented.
+     - AclOrch ignores in-place edits to a rule's match fields (its own
+       behaviour): delete the rule, wait, re-add.
+   - Test-time fix: `sonic-setup.sh` seeded `LOGGER|SAI_API_*` with level
+     `NOTICE`; those want `SAI_LOG_LEVEL_NOTICE`. Only the output mattered,
+     but syncd logged an error per API.
 9. ⬜ **Platform reverse-engineering to-do** (neither NOSaic nor cisco-re
    has these maps; added 2026-12-11):
    - QSFP control lines: ModPrsL / ResetL / LPMode / ModSelL / IntL on

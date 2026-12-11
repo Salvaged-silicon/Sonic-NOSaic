@@ -243,6 +243,7 @@ int nosaic_lag_tid(int ep, bcm_trunk_t *tid);          /* 0, or -1 */
 int nosaic_lag_ep_from_tid(bcm_trunk_t tid);           /* -1: unknown */
 bcm_gport_t nosaic_lag_gport(int ep);                  /* trunk gport */
 int nosaic_lag_port_is_member(bcm_port_t port);
+int nosaic_lag_member_pbmp(int ep, bcm_pbmp_t *out);   /* 0, or -1 */
 /* VLAN membership of a LAG bridge port (sai_vlan.c): recorded and applied
  * to every member, now and as members join. untagged() is -1 if not a
  * member, else 0/1. */
@@ -253,5 +254,16 @@ int nosaic_lag_vlan_untagged(int ep, bcm_vlan_t vid);
  * VLAN and PVID. */
 int nosaic_lag_rif_attach(int ep, bcm_vlan_t vid);
 void nosaic_lag_rif_detach(int ep);
+
+/* sai_acl.c: SAI_API_ACL on the ingress FP. Ports and LAGs bind a table or
+ * table group through their INGRESS_ACL attribute; a LAG's member change
+ * must call nosaic_acl_lag_changed so its bound tables follow. */
+extern sai_acl_api_t nosaic_acl_api;
+sai_status_t nosaic_acl_port_bind(bcm_port_t port, sai_object_id_t acl);
+sai_object_id_t nosaic_acl_port_bound(bcm_port_t port);
+sai_status_t nosaic_acl_lag_bind(int ep, sai_object_id_t acl);
+sai_object_id_t nosaic_acl_lag_bound(int ep);
+void nosaic_acl_lag_changed(int ep);
+sai_status_t nosaic_acl_stage_capability(int ingress, sai_acl_capability_t *cap);
 
 #endif /* NOSAIC_SAI_INTERNAL_H */

@@ -46,7 +46,7 @@ for d in syncd orchagent portsyncd portmgrd intfmgrd vlanmgrd teammgrd teamsyncd
 # sets it. syncd links one per SAI API, defaulting to SYSLOG, so unless those
 # exist as STDOUT first its log switches to syslog right after startup.
 for a in $($B strings /opt/libsaimetadata.so.0.0.0 | $B grep -xE 'SAI_API_[A-Z0-9_]+' | $B sort -u); do
-    $R -n 4 hset "LOGGER|$a" LOGOUTPUT STDOUT LOGLEVEL NOTICE >/dev/null; done
+    $R -n 4 hset "LOGGER|$a" LOGOUTPUT STDOUT LOGLEVEL SAI_LOG_LEVEL_NOTICE >/dev/null; done
 $B sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
 $B rm -f /opt/*.rec
 get nosaic_knet.ko /opt/nosaic_knet.ko

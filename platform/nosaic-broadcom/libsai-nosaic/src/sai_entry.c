@@ -102,6 +102,9 @@ sai_status_t sai_api_query(
     case SAI_API_POLICER:
         *api_method_table = &nosaic_policer_api;
         return SAI_STATUS_SUCCESS;
+    case SAI_API_ACL:
+        *api_method_table = &nosaic_acl_api;
+        return SAI_STATUS_SUCCESS;
     default:
         *api_method_table = NULL;
         return SAI_STATUS_NOT_IMPLEMENTED;
