@@ -1,0 +1,29 @@
+#!/bin/busybox sh
+# /sbin/ip for the netboot image: busybox ip, plus the two forms SONiC's
+# intfmgrd uses for Loopback interfaces that busybox ip rejects (seen on
+# the switch):
+#   ip link add <name> mtu <n> type dummy   ("RTNETLINK answers: File exists")
+#   ip link show type dummy                 ("dummy" is garbage)
+# Everything else goes straight to busybox ip.
+#
+# When the L2 payload (build-l2.sh) has put the real iproute2 in
+# /opt/iproute2, everything goes there instead: vlanmgrd needs bridge
+# types, vlan_filtering and master/slave forms busybox doesn't have.
+if [ -x /opt/iproute2/ip ]; then
+    LD_LIBRARY_PATH=/opt/iproute2/lib exec /opt/iproute2/ip "$@"
+fi
+B=/bin/busybox
+if [ "$1" = link ] && [ "$2" = add ] && [ "$4" = mtu ] && [ "$6" = type ] &&
+   [ "$7" = dummy ] && [ "$#" -eq 7 ]; then
+    $B ip link add "$3" type dummy || exit $?
+    exec $B ip link set "$3" mtu "$5"
+fi
+if [ "$*" = "link show type dummy" ]; then
+    # busybox can't filter by link type. intfmgrd only uses this to find
+    # its own Loopback* netdevs (it greps for the prefix), so list those.
+    for d in /sys/class/net/Loopback*; do
+        [ -e "$d" ] && $B ip link show dev "${d##*/}"
+    done
+    exit 0
+fi
+exec $B ip "$@"

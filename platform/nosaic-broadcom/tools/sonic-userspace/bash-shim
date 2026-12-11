@@ -1,0 +1,3 @@
+#!/bin/sh
+# /bin/bash on the busybox image: SONiC cfgmgr daemons exec "/bin/bash -c ...".
+exec /bin/busybox sh "$@"

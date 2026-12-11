@@ -1,0 +1,658 @@
+{
+    "chassis": {
+        "name": "Nexus-3172TQ",
+        "status_led": {
+            "controllable": false
+        },
+        "components": [],
+        "fans": [
+            {
+                "name": "Fan1",
+                "speed": {
+                    "controllable": true,
+                    "minimum": 25
+                },
+                "status_led": {
+                    "available": false
+                }
+            },
+            {
+                "name": "Fan2",
+                "speed": {
+                    "controllable": true,
+                    "minimum": 25
+                },
+                "status_led": {
+                    "available": false
+                }
+            },
+            {
+                "name": "Fan3",
+                "speed": {
+                    "controllable": true,
+                    "minimum": 25
+                },
+                "status_led": {
+                    "available": false
+                }
+            },
+            {
+                "name": "Fan4",
+                "speed": {
+                    "controllable": true,
+                    "minimum": 25
+                },
+                "status_led": {
+                    "available": false
+                }
+            }
+        ],
+        "fan_drawers": [
+            {
+                "name": "FanTray1",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [
+                    {
+                        "name": "Fan1",
+                        "speed": {
+                            "controllable": true,
+                            "minimum": 25
+                        },
+                        "status_led": {
+                            "available": false
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "FanTray2",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [
+                    {
+                        "name": "Fan2",
+                        "speed": {
+                            "controllable": true,
+                            "minimum": 25
+                        },
+                        "status_led": {
+                            "available": false
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "FanTray3",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [
+                    {
+                        "name": "Fan3",
+                        "speed": {
+                            "controllable": true,
+                            "minimum": 25
+                        },
+                        "status_led": {
+                            "available": false
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "FanTray4",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [
+                    {
+                        "name": "Fan4",
+                        "speed": {
+                            "controllable": true,
+                            "minimum": 25
+                        },
+                        "status_led": {
+                            "available": false
+                        }
+                    }
+                ]
+            }
+        ],
+        "psus": [
+            {
+                "name": "PSU1",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [],
+                "thermals": [
+                    {
+                        "name": "PSU1 temp"
+                    }
+                ]
+            },
+            {
+                "name": "PSU2",
+                "status_led": {
+                    "controllable": false
+                },
+                "fans": [],
+                "thermals": [
+                    {
+                        "name": "PSU2 temp"
+                    }
+                ]
+            }
+        ],
+        "thermals": [
+            {
+                "name": "Fan-Ctrl",
+                "controllable": false
+            },
+            {
+                "name": "Front-Left",
+                "controllable": false
+            },
+            {
+                "name": "Front-Right",
+                "controllable": false
+            },
+            {
+                "name": "Back",
+                "controllable": false
+            }
+        ],
+        "sfps": []
+    },
+    "interfaces": {
+        "Ethernet0": {
+            "index": "1",
+            "lanes": "13",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/1"
+                ]
+            }
+        },
+        "Ethernet1": {
+            "index": "2",
+            "lanes": "14",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/2"
+                ]
+            }
+        },
+        "Ethernet2": {
+            "index": "3",
+            "lanes": "15",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/3"
+                ]
+            }
+        },
+        "Ethernet3": {
+            "index": "4",
+            "lanes": "16",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/4"
+                ]
+            }
+        },
+        "Ethernet4": {
+            "index": "5",
+            "lanes": "21",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/5"
+                ]
+            }
+        },
+        "Ethernet5": {
+            "index": "6",
+            "lanes": "22",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/6"
+                ]
+            }
+        },
+        "Ethernet6": {
+            "index": "7",
+            "lanes": "23",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/7"
+                ]
+            }
+        },
+        "Ethernet7": {
+            "index": "8",
+            "lanes": "24",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/8"
+                ]
+            }
+        },
+        "Ethernet8": {
+            "index": "9",
+            "lanes": "25",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/9"
+                ]
+            }
+        },
+        "Ethernet9": {
+            "index": "10",
+            "lanes": "26",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/10"
+                ]
+            }
+        },
+        "Ethernet10": {
+            "index": "11",
+            "lanes": "27",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/11"
+                ]
+            }
+        },
+        "Ethernet11": {
+            "index": "12",
+            "lanes": "28",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/12"
+                ]
+            }
+        },
+        "Ethernet12": {
+            "index": "13",
+            "lanes": "29",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/13"
+                ]
+            }
+        },
+        "Ethernet13": {
+            "index": "14",
+            "lanes": "30",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/14"
+                ]
+            }
+        },
+        "Ethernet14": {
+            "index": "15",
+            "lanes": "31",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/15"
+                ]
+            }
+        },
+        "Ethernet15": {
+            "index": "16",
+            "lanes": "32",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/16"
+                ]
+            }
+        },
+        "Ethernet16": {
+            "index": "17",
+            "lanes": "45",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/17"
+                ]
+            }
+        },
+        "Ethernet17": {
+            "index": "18",
+            "lanes": "46",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/18"
+                ]
+            }
+        },
+        "Ethernet18": {
+            "index": "19",
+            "lanes": "47",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/19"
+                ]
+            }
+        },
+        "Ethernet19": {
+            "index": "20",
+            "lanes": "48",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/20"
+                ]
+            }
+        },
+        "Ethernet20": {
+            "index": "21",
+            "lanes": "49",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/21"
+                ]
+            }
+        },
+        "Ethernet21": {
+            "index": "22",
+            "lanes": "50",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/22"
+                ]
+            }
+        },
+        "Ethernet22": {
+            "index": "23",
+            "lanes": "51",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/23"
+                ]
+            }
+        },
+        "Ethernet23": {
+            "index": "24",
+            "lanes": "52",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/24"
+                ]
+            }
+        },
+        "Ethernet24": {
+            "index": "25",
+            "lanes": "53",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/25"
+                ]
+            }
+        },
+        "Ethernet25": {
+            "index": "26",
+            "lanes": "54",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/26"
+                ]
+            }
+        },
+        "Ethernet26": {
+            "index": "27",
+            "lanes": "55",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/27"
+                ]
+            }
+        },
+        "Ethernet27": {
+            "index": "28",
+            "lanes": "56",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/28"
+                ]
+            }
+        },
+        "Ethernet28": {
+            "index": "29",
+            "lanes": "57",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/29"
+                ]
+            }
+        },
+        "Ethernet29": {
+            "index": "30",
+            "lanes": "58",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/30"
+                ]
+            }
+        },
+        "Ethernet30": {
+            "index": "31",
+            "lanes": "59",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/31"
+                ]
+            }
+        },
+        "Ethernet31": {
+            "index": "32",
+            "lanes": "60",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/32"
+                ]
+            }
+        },
+        "Ethernet32": {
+            "index": "33",
+            "lanes": "61",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/33"
+                ]
+            }
+        },
+        "Ethernet33": {
+            "index": "34",
+            "lanes": "62",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/34"
+                ]
+            }
+        },
+        "Ethernet34": {
+            "index": "35",
+            "lanes": "63",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/35"
+                ]
+            }
+        },
+        "Ethernet35": {
+            "index": "36",
+            "lanes": "64",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/36"
+                ]
+            }
+        },
+        "Ethernet36": {
+            "index": "37",
+            "lanes": "65",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/37"
+                ]
+            }
+        },
+        "Ethernet37": {
+            "index": "38",
+            "lanes": "66",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/38"
+                ]
+            }
+        },
+        "Ethernet38": {
+            "index": "39",
+            "lanes": "67",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/39"
+                ]
+            }
+        },
+        "Ethernet39": {
+            "index": "40",
+            "lanes": "68",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/40"
+                ]
+            }
+        },
+        "Ethernet40": {
+            "index": "41",
+            "lanes": "69",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/41"
+                ]
+            }
+        },
+        "Ethernet41": {
+            "index": "42",
+            "lanes": "70",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/42"
+                ]
+            }
+        },
+        "Ethernet42": {
+            "index": "43",
+            "lanes": "71",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/43"
+                ]
+            }
+        },
+        "Ethernet43": {
+            "index": "44",
+            "lanes": "72",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/44"
+                ]
+            }
+        },
+        "Ethernet44": {
+            "index": "45",
+            "lanes": "73",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/45"
+                ]
+            }
+        },
+        "Ethernet45": {
+            "index": "46",
+            "lanes": "74",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/46"
+                ]
+            }
+        },
+        "Ethernet46": {
+            "index": "47",
+            "lanes": "75",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/47"
+                ]
+            }
+        },
+        "Ethernet47": {
+            "index": "48",
+            "lanes": "76",
+            "breakout_modes": {
+                "1x10G": [
+                    "Eth1/48"
+                ]
+            }
+        },
+        "Ethernet48": {
+            "index": "49,49,49,49",
+            "lanes": "77,78,79,80",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/49"
+                ]
+            }
+        },
+        "Ethernet52": {
+            "index": "50,50,50,50",
+            "lanes": "81,82,83,84",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/50"
+                ]
+            }
+        },
+        "Ethernet56": {
+            "index": "51,51,51,51",
+            "lanes": "97,98,99,100",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/51"
+                ]
+            }
+        },
+        "Ethernet60": {
+            "index": "52,52,52,52",
+            "lanes": "101,102,103,104",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/52"
+                ]
+            }
+        },
+        "Ethernet64": {
+            "index": "53,53,53,53",
+            "lanes": "105,106,107,108",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/53"
+                ]
+            }
+        },
+        "Ethernet68": {
+            "index": "54,54,54,54",
+            "lanes": "109,110,111,112",
+            "breakout_modes": {
+                "1x40G": [
+                    "Eth1/54"
+                ]
+            }
+        }
+    }
+}

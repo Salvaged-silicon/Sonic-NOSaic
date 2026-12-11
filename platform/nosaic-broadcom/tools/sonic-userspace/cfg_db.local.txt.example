@@ -1,0 +1,10 @@
+# Site-specific CONFIG_DB entries, loaded after cfg_db.txt (sonic-setup.sh
+# fetches cfg_db.local.txt from the TFTP server if it is there). Copy to
+# cfg_db.local.txt, which is gitignored, and use your own values. These use
+# documentation addresses (RFC 5737 / RFC 3849 / RFC 7042).
+HSET "DEVICE_METADATA|localhost" mac 00:00:5e:00:53:01
+HSET "LOOPBACK_INTERFACE|Loopback0" NULL NULL
+HSET "LOOPBACK_INTERFACE|Loopback0|192.0.2.1/32" NULL NULL
+HSET "INTERFACE|Ethernet6" NULL NULL
+HSET "INTERFACE|Ethernet6|198.51.100.2/29" NULL NULL
+HSET "INTERFACE|Ethernet6|2001:db8:0:112::2/64" NULL NULL

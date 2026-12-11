@@ -1,0 +1,4 @@
+#!/bin/busybox sh
+# /sbin/bridge for the netboot image: the real iproute2 bridge from the L2
+# payload (build-l2.sh). vlanmgrd runs "bridge vlan add/del ...".
+LD_LIBRARY_PATH=/opt/iproute2/lib exec /opt/iproute2/bridge "$@"

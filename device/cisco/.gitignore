@@ -2,3 +2,6 @@
 *
 !.gitkeep
 !.gitignore
+# Sonic-NOSaic's own N3172TQ platform port is real source, not a staging link.
+!x86_64-cisco_n3172tq-r0/
+!x86_64-cisco_n3172tq-r0/**

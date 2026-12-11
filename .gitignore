@@ -163,3 +163,16 @@ apt-retries-count
 poc-results/
 cache-validation-out/
 poc-run.log
+platform/nosaic-broadcom/_reference/
+
+# Symlinks created by kernel-modules/bde/link-sources.sh, never real files
+platform/nosaic-broadcom/kernel-modules/bde/*.c
+platform/nosaic-broadcom/kernel-modules/bde/*.h
+# Kbuild build artifacts
+platform/nosaic-broadcom/kernel-modules/bde/*.o
+platform/nosaic-broadcom/kernel-modules/bde/*.ko
+platform/nosaic-broadcom/kernel-modules/bde/*.mod*
+platform/nosaic-broadcom/kernel-modules/bde/.*.cmd
+platform/nosaic-broadcom/kernel-modules/bde/modules.order
+platform/nosaic-broadcom/kernel-modules/bde/Module.symvers
+platform/nosaic-broadcom/kernel-modules/bde/.tmp_versions/

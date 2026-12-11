@@ -1,0 +1,21 @@
+# usage: expect nos3172.exp "<cmd>" -- runs one command on the NOSaic 3172TQ admin shell
+set cmd [lindex $argv 0]
+# Console address from lab.env (see lab.env.example).
+set envf [file join [file dirname [info script]] lab.env]
+foreach line [split [read [open $envf]] "\n"] {
+    if {[regexp {^([A-Z_]+)=([^ #]*)} $line -> k v]} { set lab($k) $v }
+}
+log_user 1
+set timeout 60
+spawn telnet $lab(CONSOLE_HOST) $lab(CONSOLE_PORT_FAREND)
+expect "Escape character"
+sleep 1
+send "\003\r"
+sleep 1
+send "$cmd; echo NOS\"\"_DONE\r"
+expect "NOS_DONE"
+sleep 1
+send "\035"
+expect "telnet>"
+send "quit\r"
+expect eof

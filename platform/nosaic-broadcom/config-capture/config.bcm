@@ -1,0 +1,732 @@
+# config.bcm for Sonic-NOSaic Phase 2 testing of the Cisco Nexus 3172TQ spare
+# unit (BCM56854_A2). Combines:
+#   - the real port map + PHY wiring captured 2026-12-06 from this exact
+#     unit's own vendor NX-OS bcm-sdk-shell (config-capture/), via
+#     nosaic-switch's mkportmap.sh
+#   - global (non-port-keyed) ASIC properties from nosaic-switch's own
+#     vendor-derived reference, platform/cisco-n3172tq/config/asic.conf
+# Independent of NOSaic's own config format (no tap_* entries, no NOSaic
+# datapath-specific properties) -- only properties the SDK itself consumes.
+
+# --- Global ASIC properties (vendor-derived, from asic.conf) ---
+polled_irq_mode=1
+miim_intr_enable.0=0
+schan_intr_enable=0
+load_firmware=0x2
+phy_ext_rom_boot.0=0
+phy_force_firmware_load=0x11
+mdio_output_delay=0x8
+pbmp_xport_xe.0=0x1fffffffffffffffffe
+pbmp_oversubscribe.0=0x1fffffffffffffffffe
+force_core_pll=0
+xgxs_lcpll_xtal_refclk.0=1
+l2_mem_entries.0=294912
+l3_mem_entries.0=16384
+max_vp_lags.0=0
+ipv6_lpm_128b_enable.0=1
+num_ipv6_lpm_128b_entries=256
+l2xmsg_mode.0=1
+l2xmsg_hostbuf_size=16384
+l2delete_chunks=20000
+parity_enable=1
+bcm_stat_flags=1
+port_uc_mc_accounting_combine=1
+arl_clean_timeout_usec=15000000
+cdma_timeout_usec.0=15000000
+dma_desc_timeout_usec.0=15000000
+tdma_timeout_usec.0=15000000
+tslam_timeout_usec.0=15000000
+os=unix
+phy_an_c37=0x3
+phy_an_c73=0x0
+serdes_firmware_mode_xe=0x1
+serdes_tx_los_usec=5000
+rate_ext_mdio_divisor.0=0x80
+l3_max_ecmp_mode=1
+l3_intf_vlan_split_egress=1
+
+# --- Per-port properties: real captured port map and PHY wiring ---
+# All 24 lanes of the six cages, not just the primaries -- same reasoning
+# as the aux-voltage/fiber-pref/portmap entries elsewhere in this file.
+phy_84328_49=1
+phy_84328_50=1
+phy_84328_51=1
+phy_84328_52=1
+phy_84328_53=1
+phy_84328_54=1
+phy_84328_55=1
+phy_84328_56=1
+phy_84328_57=1
+phy_84328_58=1
+phy_84328_59=1
+phy_84328_60=1
+phy_84328_61=1
+phy_84328_62=1
+phy_84328_63=1
+phy_84328_64=1
+phy_84328_65=1
+phy_84328_66=1
+phy_84328_67=1
+phy_84328_68=1
+phy_84328_69=1
+phy_84328_70=1
+phy_84328_71=1
+phy_84328_72=1
+phy_84848_10=1
+phy_84848_11=1
+phy_84848_12=1
+phy_84848_13=1
+phy_84848_14=1
+phy_84848_15=1
+phy_84848_16=1
+phy_84848_17=1
+phy_84848_18=1
+phy_84848_19=1
+phy_84848_1=1
+phy_84848_20=1
+phy_84848_21=1
+phy_84848_22=1
+phy_84848_23=1
+phy_84848_24=1
+phy_84848_25=1
+phy_84848_26=1
+phy_84848_27=1
+phy_84848_28=1
+phy_84848_29=1
+phy_84848_2=1
+phy_84848_30=1
+phy_84848_31=1
+phy_84848_32=1
+phy_84848_33=1
+phy_84848_34=1
+phy_84848_35=1
+phy_84848_36=1
+phy_84848_37=1
+phy_84848_38=1
+phy_84848_39=1
+phy_84848_3=1
+phy_84848_40=1
+phy_84848_41=1
+phy_84848_42=1
+phy_84848_43=1
+phy_84848_44=1
+phy_84848_45=1
+phy_84848_46=1
+phy_84848_47=1
+phy_84848_48=1
+phy_84848_4=1
+phy_84848_5=1
+phy_84848_6=1
+phy_84848_7=1
+phy_84848_8=1
+phy_84848_9=1
+# A 40G cage is four lanes and all four need these, not just the cage
+# primary -- matching nosaic-switch's own fix (tools/mkportmap.sh) for this
+# exact board model, read off the vendor OS. Before this, three lanes in
+# four were left at default on every cage, including the subsidiary lanes'
+# portmap entries below -- a property for a port that does not exist is
+# never looked up, so these could not have mattered until those exist too.
+phy_aux_voltage_enable_49=1
+phy_aux_voltage_enable_50=1
+phy_aux_voltage_enable_51=1
+phy_aux_voltage_enable_52=1
+phy_aux_voltage_enable_53=1
+phy_aux_voltage_enable_54=1
+phy_aux_voltage_enable_55=1
+phy_aux_voltage_enable_56=1
+phy_aux_voltage_enable_57=1
+phy_aux_voltage_enable_58=1
+phy_aux_voltage_enable_59=1
+phy_aux_voltage_enable_60=1
+phy_aux_voltage_enable_61=1
+phy_aux_voltage_enable_62=1
+phy_aux_voltage_enable_63=1
+phy_aux_voltage_enable_64=1
+phy_aux_voltage_enable_65=1
+phy_aux_voltage_enable_66=1
+phy_aux_voltage_enable_67=1
+phy_aux_voltage_enable_68=1
+phy_aux_voltage_enable_69=1
+phy_aux_voltage_enable_70=1
+phy_aux_voltage_enable_71=1
+phy_aux_voltage_enable_72=1
+phy_mdi_pair_map_10=0x2301
+phy_mdi_pair_map_11=0x3210
+phy_mdi_pair_map_12=0x2301
+phy_mdi_pair_map_13=0x3210
+phy_mdi_pair_map_14=0x2301
+phy_mdi_pair_map_15=0x3210
+phy_mdi_pair_map_16=0x2301
+phy_mdi_pair_map_17=0x3210
+phy_mdi_pair_map_18=0x2301
+phy_mdi_pair_map_19=0x3210
+phy_mdi_pair_map_1=0x3210
+phy_mdi_pair_map_20=0x2301
+phy_mdi_pair_map_21=0x3210
+phy_mdi_pair_map_22=0x2301
+phy_mdi_pair_map_23=0x3210
+phy_mdi_pair_map_24=0x2301
+phy_mdi_pair_map_25=0x3210
+phy_mdi_pair_map_26=0x2301
+phy_mdi_pair_map_27=0x3210
+phy_mdi_pair_map_28=0x2301
+phy_mdi_pair_map_29=0x3210
+phy_mdi_pair_map_2=0x2301
+phy_mdi_pair_map_30=0x2301
+phy_mdi_pair_map_31=0x3210
+phy_mdi_pair_map_32=0x2301
+phy_mdi_pair_map_33=0x3210
+phy_mdi_pair_map_34=0x2301
+phy_mdi_pair_map_35=0x3210
+phy_mdi_pair_map_36=0x2301
+phy_mdi_pair_map_37=0x3210
+phy_mdi_pair_map_38=0x2301
+phy_mdi_pair_map_39=0x3210
+phy_mdi_pair_map_3=0x3210
+phy_mdi_pair_map_40=0x2301
+phy_mdi_pair_map_41=0x3210
+phy_mdi_pair_map_42=0x2301
+phy_mdi_pair_map_43=0x3210
+phy_mdi_pair_map_44=0x2301
+phy_mdi_pair_map_45=0x3210
+phy_mdi_pair_map_46=0x2301
+phy_mdi_pair_map_47=0x3210
+phy_mdi_pair_map_48=0x2301
+phy_mdi_pair_map_4=0x2301
+phy_mdi_pair_map_5=0x3210
+phy_mdi_pair_map_6=0x2301
+phy_mdi_pair_map_7=0x3210
+phy_mdi_pair_map_8=0x2301
+phy_mdi_pair_map_9=0x3210
+phy_port_primary_and_offset_xe48=0x3100
+phy_port_primary_and_offset_xe52=0x3500
+phy_port_primary_and_offset_xe56=0x3900
+phy_port_primary_and_offset_xe60=0x3d00
+phy_port_primary_and_offset_xe64=0x4100
+phy_port_primary_and_offset_xe68=0x4500
+port_phy_addr_xe0=0x1
+port_phy_addr_xe10=0x0b
+port_phy_addr_xe11=0x0a
+port_phy_addr_xe12=0x0d
+port_phy_addr_xe13=0x0c
+port_phy_addr_xe14=0x0f
+port_phy_addr_xe15=0x0e
+port_phy_addr_xe17=0x10
+port_phy_addr_xe18=0x13
+port_phy_addr_xe19=0x12
+port_phy_addr_xe1=0x0
+port_phy_addr_xe20=0x15
+port_phy_addr_xe21=0x14
+port_phy_addr_xe22=0x17
+port_phy_addr_xe23=0x16
+port_phy_addr_xe24=0x21
+port_phy_addr_xe25=0x20
+port_phy_addr_xe27=0x22
+port_phy_addr_xe28=0x25
+port_phy_addr_xe29=0x24
+port_phy_addr_xe2=0x3
+port_phy_addr_xe30=0x27
+port_phy_addr_xe31=0x26
+port_phy_addr_xe32=0x29
+port_phy_addr_xe33=0x28
+port_phy_addr_xe34=0x2b
+port_phy_addr_xe35=0x2a
+port_phy_addr_xe37=0x2c
+port_phy_addr_xe38=0x2f
+port_phy_addr_xe39=0x2e
+port_phy_addr_xe3=0x2
+port_phy_addr_xe40=0x31
+port_phy_addr_xe41=0x30
+port_phy_addr_xe42=0x33
+port_phy_addr_xe43=0x32
+port_phy_addr_xe44=0x35
+port_phy_addr_xe45=0x34
+port_phy_addr_xe46=0x37
+port_phy_addr_xe47=0x36
+port_phy_addr_xe4=0x5
+port_phy_addr_xe5=0x4
+port_phy_addr_xe7=0x6
+port_phy_addr_xe8=0x9
+port_phy_addr_xe9=0x8
+
+# ⚠ KEYED BY LOGICAL PORT, NOT BY xe NAME.
+#
+# soc_property_port_get_str() tries "<prop>_<SOC_PORT_NAME>" (the xe form
+# above) FIRST and only falls through to "<prop>_<logical port>" if that is
+# absent -- so the xe form wins when present, and it is only correct if the
+# xe index assigned to a logical port here matches the one the vendor's own
+# firmware/driver used. It does not always: nosaic-switch found this exact
+# board's xe48/xe52/xe56/xe60/xe64/xe68 entries pointed two of the six
+# cages at the wrong retimer address entirely (one got another cage's
+# address, one got no valid address at all) -- which reads as a port that
+# configures cleanly, transmits, and never receives, with no error at
+# either end. The six xe entries covering the cage addresses (0x40-0x57)
+# are removed above; these replace them, unambiguous by construction since
+# they are the same number portmap_<n> above uses. Values read off the
+# vendor OS, matching nosaic-switch's own fix (tools/mkportmap.sh) for this
+# exact board model.
+port_phy_addr_49=0x40    # BCM84328
+port_phy_addr_50=0x42    # BCM84328 lane 1 of cage 49
+port_phy_addr_51=0x43    # BCM84328 lane 2 of cage 49
+port_phy_addr_52=0x41    # BCM84328 lane 3 of cage 49
+port_phy_addr_53=0x44    # BCM84328
+port_phy_addr_54=0x45    # BCM84328 lane 1 of cage 53
+port_phy_addr_55=0x46    # BCM84328 lane 2 of cage 53
+port_phy_addr_56=0x47    # BCM84328 lane 3 of cage 53
+port_phy_addr_57=0x48    # BCM84328
+port_phy_addr_58=0x4a    # BCM84328 lane 1 of cage 57
+port_phy_addr_59=0x4b    # BCM84328 lane 2 of cage 57
+port_phy_addr_60=0x49    # BCM84328 lane 3 of cage 57
+port_phy_addr_61=0x4c    # BCM84328
+port_phy_addr_62=0x4d    # BCM84328 lane 1 of cage 61
+port_phy_addr_63=0x4e    # BCM84328 lane 2 of cage 61
+port_phy_addr_64=0x4f    # BCM84328 lane 3 of cage 61
+port_phy_addr_65=0x50    # BCM84328
+port_phy_addr_66=0x52    # BCM84328 lane 1 of cage 65
+port_phy_addr_67=0x53    # BCM84328 lane 2 of cage 65
+port_phy_addr_68=0x51    # BCM84328 lane 3 of cage 65
+port_phy_addr_69=0x54    # BCM84328
+port_phy_addr_70=0x56    # BCM84328 lane 1 of cage 69
+port_phy_addr_71=0x55    # BCM84328 lane 2 of cage 69
+port_phy_addr_72=0x57    # BCM84328 lane 3 of cage 69
+
+# Same xe-name ambiguity, same fix, for the four 10GBASE-T copper ports
+# cabled to the 7050TX-64 (BCM84848 PHYs). Values read off the vendor OS
+# matched the xe form here (no actual misdirection on these four), but
+# removing the ambiguity is still correct: nothing should depend on the
+# xe form winning by accident.
+port_phy_addr_7=0x07    # BCM84848
+port_phy_addr_17=0x11    # BCM84848
+port_phy_addr_27=0x23    # BCM84848
+port_phy_addr_37=0x2d    # BCM84848
+
+portmap_1.0=13:10
+portmap_10.0=26:10
+portmap_11.0=27:10
+portmap_12.0=28:10
+portmap_13.0=29:10
+portmap_14.0=30:10
+portmap_15.0=31:10
+portmap_16.0=32:10
+portmap_17.0=45:10
+portmap_18.0=46:10
+portmap_19.0=47:10
+portmap_2.0=14:10
+portmap_20.0=48:10
+portmap_21.0=49:10
+portmap_22.0=50:10
+portmap_23.0=51:10
+portmap_24.0=52:10
+portmap_25.0=53:10
+portmap_26.0=54:10
+portmap_27.0=55:10
+portmap_28.0=56:10
+portmap_29.0=57:10
+portmap_3.0=15:10
+portmap_30.0=58:10
+portmap_31.0=59:10
+portmap_32.0=60:10
+portmap_33.0=61:10
+portmap_34.0=62:10
+portmap_35.0=63:10
+portmap_36.0=64:10
+portmap_37.0=65:10
+portmap_38.0=66:10
+portmap_39.0=67:10
+portmap_4.0=16:10
+portmap_40.0=68:10
+portmap_41.0=69:10
+portmap_42.0=70:10
+portmap_43.0=71:10
+portmap_44.0=72:10
+portmap_45.0=73:10
+portmap_46.0=74:10
+portmap_47.0=75:10
+portmap_48.0=76:10
+portmap_49.0=77:40
+portmap_5.0=21:10
+portmap_53.0=81:40
+portmap_57.0=97:40
+portmap_6.0=22:10
+portmap_61.0=101:40
+portmap_65.0=105:40
+portmap_69.0=109:40
+portmap_7.0=23:10
+portmap_8.0=24:10
+portmap_9.0=25:10
+# Same as phy_aux_voltage_enable above -- all four lanes of every cage, not
+# just the primary. See the subsidiary-lane portmap entries further below.
+serdes_fiber_pref_49=1
+serdes_fiber_pref_50=1
+serdes_fiber_pref_51=1
+serdes_fiber_pref_52=1
+serdes_fiber_pref_53=1
+serdes_fiber_pref_54=1
+serdes_fiber_pref_55=1
+serdes_fiber_pref_56=1
+serdes_fiber_pref_57=1
+serdes_fiber_pref_58=1
+serdes_fiber_pref_59=1
+serdes_fiber_pref_60=1
+serdes_fiber_pref_61=1
+serdes_fiber_pref_62=1
+serdes_fiber_pref_63=1
+serdes_fiber_pref_64=1
+serdes_fiber_pref_65=1
+serdes_fiber_pref_66=1
+serdes_fiber_pref_67=1
+serdes_fiber_pref_68=1
+serdes_fiber_pref_69=1
+serdes_fiber_pref_70=1
+serdes_fiber_pref_71=1
+serdes_fiber_pref_72=1
+
+# Hand-declared, not derivable from anything above: serdes_fiber_pref_* reads
+# 1 for every cage on this board regardless of actual cable type, so nothing
+# here tells the SDK that port 49's cage is wired with a passive copper DAC
+# to the paired spare N3172TQ rather than an optic -- the chip's own
+# attach-time default for every 40G cage is SR4 either way. See
+# libsai-nosaic/src/sai_port.c's nosaic_port_wants_cr4() for how this is
+# used, and nosaic-switch's datapath/td2/sdk.c (qsfp_cr4_<port>) for the
+# same finding made independently on that project.
+qsfp_cr4_49=1
+
+# The three subsidiary lanes of each QSFP cage. Without these, the SDK had
+# no idea physical lanes 78-80 (etc.) belong to port 49's 40G group, so the
+# port was formed from one lane out of four -- read correctly off the
+# vendor OS and matching nosaic-switch's own fix for this exact board.
+portmap_50.0=78:10:i
+portmap_51.0=79:10:i
+portmap_52.0=80:10:i
+portmap_54.0=82:10:i
+portmap_55.0=83:10:i
+portmap_56.0=84:10:i
+portmap_58.0=98:10:i
+portmap_59.0=99:10:i
+portmap_60.0=100:10:i
+portmap_62.0=102:10:i
+portmap_63.0=103:10:i
+portmap_64.0=104:10:i
+portmap_66.0=106:10:i
+portmap_67.0=107:10:i
+portmap_68.0=108:10:i
+portmap_70.0=110:10:i
+portmap_71.0=111:10:i
+portmap_72.0=112:10:i
+
+# Per-port firmware-skip override for the 48 copper PHYs (vendor-derived;
+# see asic.conf's comment on phy_force_firmware_load vs the per-port form).
+phy_force_firmware_load_1.0=0
+phy_force_firmware_load_2.0=0
+phy_force_firmware_load_3.0=0
+phy_force_firmware_load_4.0=0
+phy_force_firmware_load_5.0=0
+phy_force_firmware_load_6.0=0
+phy_force_firmware_load_7.0=0
+phy_force_firmware_load_8.0=0
+phy_force_firmware_load_9.0=0
+phy_force_firmware_load_10.0=0
+phy_force_firmware_load_11.0=0
+phy_force_firmware_load_12.0=0
+phy_force_firmware_load_13.0=0
+phy_force_firmware_load_14.0=0
+phy_force_firmware_load_15.0=0
+phy_force_firmware_load_16.0=0
+phy_force_firmware_load_17.0=0
+phy_force_firmware_load_18.0=0
+phy_force_firmware_load_19.0=0
+phy_force_firmware_load_20.0=0
+phy_force_firmware_load_21.0=0
+phy_force_firmware_load_22.0=0
+phy_force_firmware_load_23.0=0
+phy_force_firmware_load_24.0=0
+phy_force_firmware_load_25.0=0
+phy_force_firmware_load_26.0=0
+phy_force_firmware_load_27.0=0
+phy_force_firmware_load_28.0=0
+phy_force_firmware_load_29.0=0
+phy_force_firmware_load_30.0=0
+phy_force_firmware_load_31.0=0
+phy_force_firmware_load_32.0=0
+phy_force_firmware_load_33.0=0
+phy_force_firmware_load_34.0=0
+phy_force_firmware_load_35.0=0
+phy_force_firmware_load_36.0=0
+phy_force_firmware_load_37.0=0
+phy_force_firmware_load_38.0=0
+phy_force_firmware_load_39.0=0
+phy_force_firmware_load_40.0=0
+phy_force_firmware_load_41.0=0
+phy_force_firmware_load_42.0=0
+phy_force_firmware_load_43.0=0
+phy_force_firmware_load_44.0=0
+phy_force_firmware_load_45.0=0
+phy_force_firmware_load_46.0=0
+phy_force_firmware_load_47.0=0
+phy_force_firmware_load_48.0=0
+
+# --- Per-lane SerDes polarity, from the same 2026-12-06 bcm-sdk-shell capture ---
+# Never carried over when config.bcm was first assembled: an omission, not a
+# deliberate decision. phy_xaui_{rx,tx}_polarity_flip_<n> is a per-lane bitmask
+# over which pairs this PCB inverts; nosaic-switch captures the identical data
+# as a separate, gitignored polarity.conf (platform/cisco-n3172tq/README.md,
+# "or nosd restart-loops"). Default (absent) is all-lanes-normal, which is
+# wrong for most of this board's lanes -- see cages 49 and 53 below, where
+# every lane on at least one direction is inverted.
+phy_xaui_rx_polarity_flip_10=1
+phy_xaui_rx_polarity_flip_11=0
+phy_xaui_rx_polarity_flip_20=1
+phy_xaui_rx_polarity_flip_12=1
+phy_xaui_rx_polarity_flip_21=0
+phy_xaui_rx_polarity_flip_13=0
+phy_xaui_rx_polarity_flip_30=1
+phy_xaui_rx_polarity_flip_22=1
+phy_xaui_rx_polarity_flip_14=1
+phy_xaui_rx_polarity_flip_31=0
+phy_xaui_rx_polarity_flip_23=0
+phy_xaui_rx_polarity_flip_15=0
+phy_xaui_tx_polarity_flip_10=0
+phy_xaui_rx_polarity_flip_40=1
+phy_xaui_rx_polarity_flip_32=1
+phy_xaui_rx_polarity_flip_24=1
+phy_xaui_rx_polarity_flip_16=1
+phy_xaui_tx_polarity_flip_11=1
+phy_xaui_rx_polarity_flip_41=0
+phy_xaui_rx_polarity_flip_33=0
+phy_xaui_rx_polarity_flip_25=0
+phy_xaui_rx_polarity_flip_17=0
+phy_xaui_tx_polarity_flip_20=0
+phy_xaui_tx_polarity_flip_12=0
+phy_xaui_rx_polarity_flip_50=0x1
+phy_xaui_rx_polarity_flip_42=1
+phy_xaui_rx_polarity_flip_34=1
+phy_xaui_rx_polarity_flip_26=1
+phy_xaui_rx_polarity_flip_18=1
+phy_xaui_tx_polarity_flip_21=1
+phy_xaui_tx_polarity_flip_13=1
+phy_xaui_rx_polarity_flip_51=0x0
+phy_xaui_rx_polarity_flip_43=0
+phy_xaui_rx_polarity_flip_35=0
+phy_xaui_rx_polarity_flip_27=0
+phy_xaui_rx_polarity_flip_19=0
+phy_xaui_tx_polarity_flip_30=0
+phy_xaui_tx_polarity_flip_22=0
+phy_xaui_rx_polarity_flip_60=0x1
+phy_xaui_tx_polarity_flip_14=0
+phy_xaui_rx_polarity_flip_52=0x1
+phy_xaui_rx_polarity_flip_44=1
+phy_xaui_rx_polarity_flip_36=1
+phy_xaui_rx_polarity_flip_28=1
+phy_xaui_tx_polarity_flip_31=1
+phy_xaui_tx_polarity_flip_23=1
+phy_xaui_rx_polarity_flip_61=0xF
+phy_xaui_tx_polarity_flip_15=1
+phy_xaui_rx_polarity_flip_53=0xF
+phy_xaui_rx_polarity_flip_45=1
+phy_xaui_rx_polarity_flip_37=0
+phy_xaui_rx_polarity_flip_29=0
+phy_xaui_tx_polarity_flip_40=0
+phy_xaui_tx_polarity_flip_32=0
+phy_xaui_rx_polarity_flip_70=0x1
+phy_xaui_tx_polarity_flip_24=0
+phy_xaui_rx_polarity_flip_62=0x1
+phy_xaui_tx_polarity_flip_16=0
+phy_xaui_rx_polarity_flip_54=0x1
+phy_xaui_rx_polarity_flip_46=0
+phy_xaui_rx_polarity_flip_38=1
+phy_xaui_rx_polarity_flip_1=0
+phy_xaui_tx_polarity_flip_41=0
+phy_xaui_tx_polarity_flip_33=1
+phy_xaui_rx_polarity_flip_71=0x1
+phy_xaui_tx_polarity_flip_25=1
+phy_xaui_rx_polarity_flip_63=0x1
+phy_xaui_tx_polarity_flip_17=1
+phy_xaui_rx_polarity_flip_55=0x1
+phy_xaui_rx_polarity_flip_47=1
+phy_xaui_rx_polarity_flip_39=0
+phy_xaui_rx_polarity_flip_2=1
+phy_xaui_tx_polarity_flip_50=1
+phy_xaui_tx_polarity_flip_42=0
+phy_xaui_tx_polarity_flip_34=0
+phy_xaui_rx_polarity_flip_72=0x1
+phy_xaui_tx_polarity_flip_26=0
+phy_xaui_rx_polarity_flip_64=0x1
+phy_xaui_tx_polarity_flip_18=0
+phy_xaui_rx_polarity_flip_56=0x1
+phy_xaui_rx_polarity_flip_48=0
+phy_xaui_rx_polarity_flip_3=0
+phy_xaui_tx_polarity_flip_51=1
+phy_xaui_tx_polarity_flip_43=0
+phy_xaui_tx_polarity_flip_35=1
+phy_xaui_tx_polarity_flip_27=1
+phy_xaui_rx_polarity_flip_65=0xC
+phy_xaui_tx_polarity_flip_19=1
+phy_xaui_rx_polarity_flip_57=0xC
+phy_xaui_rx_polarity_flip_49=0xA
+phy_xaui_rx_polarity_flip_4=1
+phy_xaui_tx_polarity_flip_60=0
+phy_xaui_tx_polarity_flip_52=1
+phy_xaui_tx_polarity_flip_44=0
+phy_xaui_tx_polarity_flip_36=1
+phy_xaui_tx_polarity_flip_28=0
+phy_xaui_rx_polarity_flip_66=0x0
+phy_xaui_rx_polarity_flip_58=0x0
+phy_xaui_tx_polarity_flip_1=1
+phy_xaui_rx_polarity_flip_5=0
+phy_xaui_tx_polarity_flip_61=0x000d
+phy_xaui_tx_polarity_flip_53=0x0005
+phy_xaui_tx_polarity_flip_45=0
+phy_xaui_tx_polarity_flip_37=1
+phy_xaui_tx_polarity_flip_29=1
+phy_xaui_rx_polarity_flip_67=0x1
+phy_xaui_rx_polarity_flip_59=0x1
+phy_xaui_tx_polarity_flip_2=0
+phy_xaui_rx_polarity_flip_6=1
+phy_xaui_tx_polarity_flip_70=1
+phy_xaui_tx_polarity_flip_62=0
+phy_xaui_tx_polarity_flip_54=0
+phy_xaui_tx_polarity_flip_46=0
+phy_xaui_tx_polarity_flip_38=1
+phy_xaui_rx_polarity_flip_68=0x1
+phy_xaui_tx_polarity_flip_3=1
+phy_xaui_rx_polarity_flip_7=0
+phy_xaui_tx_polarity_flip_71=0
+phy_xaui_tx_polarity_flip_63=1
+phy_xaui_tx_polarity_flip_55=1
+phy_xaui_tx_polarity_flip_47=0
+phy_xaui_tx_polarity_flip_39=0
+phy_xaui_rx_polarity_flip_69=0xF
+phy_xaui_tx_polarity_flip_4=0
+phy_xaui_rx_polarity_flip_8=1
+phy_xaui_tx_polarity_flip_72=1
+phy_xaui_tx_polarity_flip_64=1
+phy_xaui_tx_polarity_flip_56=0
+phy_xaui_tx_polarity_flip_48=0
+phy_xaui_tx_polarity_flip_5=0
+phy_xaui_rx_polarity_flip_9=0
+phy_xaui_tx_polarity_flip_65=0x0000
+phy_xaui_tx_polarity_flip_57=0x0000
+phy_xaui_tx_polarity_flip_49=0x000f
+phy_xaui_tx_polarity_flip_6=1
+phy_xaui_tx_polarity_flip_66=0
+phy_xaui_tx_polarity_flip_58=0
+phy_xaui_tx_polarity_flip_7=0
+phy_xaui_tx_polarity_flip_67=0
+phy_xaui_tx_polarity_flip_59=0
+phy_xaui_tx_polarity_flip_8=0
+phy_xaui_tx_polarity_flip_68=0
+phy_xaui_tx_polarity_flip_9=0
+phy_xaui_tx_polarity_flip_69=0x000b
+
+# xgxs_{rx,tx}_lane_map_<port>: internal-SerDes lane order between the TD2
+# ASIC and each port's PHY (external retimer for the 40G QSFP cages,
+# internal copper PHY otherwise) -- NOT the same thing as the
+# phy_xaui_*_polarity_flip_<port> properties above, which only flip signal
+# polarity per lane and say nothing about which physical lane carries which
+# logical lane. Found missing entirely from this file (every port, not
+# just 49) while chasing why port 49 reported link down under this SAI
+# with every external-PHY signal (PMA signal detect, PCS/AN state, the
+# BCM84328 retimer's own clause-73 AN exchange with the far end) verified
+# identical to a live, linked NX-OS capture on the same cage: OpenBCM's own
+# _phy_84328_link_get() (src/soc/phy/phy84328.c) determines link purely
+# from the *internal* PHY's PCS lock ("PCS from the internal PHY is used
+# to determine link"), which is exactly the SerDes core these properties
+# configure -- a perfect external/line-side train means nothing to it if
+# the internal lane order is wrong and that PCS never locks. Values are
+# nosaic-switch's own live values for this exact board
+# (platform/cisco-n3172tq/config/polarity.conf), not invented.
+xgxs_rx_lane_map_1.0=0x2301
+xgxs_rx_lane_map_13.0=0x2301
+xgxs_rx_lane_map_17.0=0x2301
+xgxs_rx_lane_map_21.0=0x2301
+xgxs_rx_lane_map_25.0=0x2301
+xgxs_rx_lane_map_29.0=0x2301
+xgxs_rx_lane_map_33.0=0x2301
+xgxs_rx_lane_map_37.0=0x2301
+xgxs_rx_lane_map_5.0=0x2301
+xgxs_rx_lane_map_41.0=0x2301
+xgxs_rx_lane_map_45.0=0x2301
+xgxs_rx_lane_map_49.0=0x0312
+# Port 53 (front-panel 50, SR4/fibre): 0x0123/0x123 below, NOT 0x0312/0x2013.
+# nosaic-switch's own polarity.conf, dated 2026-12-09, records that cage 53's
+# xgxs/polarity properties were overwritten to copy cage 65's recipe as "a
+# blind test" after cage 53 failed to link -- and says what the original,
+# board-derived values were before that edit. nosd's own port table (link=0)
+# shows the blind test still hasn't produced a link as of 2026-12-10, so this
+# uses the recorded originals instead of perpetuating an unverified guess.
+# phy_xaui_rx_polarity_flip_53=0xF and phy_xaui_tx_polarity_flip_53=0x0005,
+# elsewhere in this file, already carry those same originals -- only the
+# two lane-map lines below needed correcting, having been bulk-copied from
+# that file's current (post-experiment) state earlier in this same
+# investigation.
+xgxs_rx_lane_map_53.0=0x0123
+xgxs_rx_lane_map_57.0=0x0312
+xgxs_rx_lane_map_61.0=0x0123
+xgxs_rx_lane_map_65.0=0x0312
+xgxs_rx_lane_map_69.0=0x0213
+xgxs_rx_lane_map_9.0=0x2301
+xgxs_tx_lane_map_1.0=0x123
+xgxs_tx_lane_map_13.0=0x123
+xgxs_tx_lane_map_17.0=0x123
+xgxs_tx_lane_map_21.0=0x123
+xgxs_tx_lane_map_25.0=0x123
+xgxs_tx_lane_map_29.0=0x123
+xgxs_tx_lane_map_33.0=0x123
+xgxs_tx_lane_map_37.0=0x1023
+xgxs_tx_lane_map_5.0=0x123
+xgxs_tx_lane_map_41.0=0x1032
+xgxs_tx_lane_map_45.0=0x1032
+xgxs_tx_lane_map_49.0=0x2013
+xgxs_tx_lane_map_53.0=0x123
+xgxs_tx_lane_map_57.0=0x2013
+xgxs_tx_lane_map_61.0=0x123
+xgxs_tx_lane_map_65.0=0x2013
+xgxs_tx_lane_map_69.0=0x213
+xgxs_tx_lane_map_9.0=0x123
+
+# Diagnosed 2026-12-10: soc_mmu_init's bulk MMU table clear uses
+# _cmicm_sbusdma_reg_array_read (SBUS-DMA), which on this specific unit's
+# current boot gets a real hardware NACK ("H/W received sbus nack with error
+# bit set") against SOURCE_TRUNK_MAP.ipipe0 and MMU_INTFI_XPIPE_FC_MAP_TBL2,
+# triggering an unbounded SER-correction retry storm that never completes.
+# Plain (non-DMA) schan access to the same tables keeps working throughout
+# the same run, so the DMA-specific access path for bulk table clear/init is
+# what's actually broken here, not chip access in general. Forcing both off
+# makes soc_attach fall back to the slower, non-DMA schan path for table
+# writes -- see soc/esw/drv.c's table_dma_enable/tslam_dma_enable handling.
+table_dma_enable=0
+tslam_dma_enable=0
+
+# BCM84328 retimer tuning, port 49 (QSFP cage, BCM logical port 49, NX-OS
+# name xe48). Live-captured 2026-12-10 from n3172tq-spare's OWN stock NX-OS
+# (not borrowed from another chassis), with the CR4 DAC link actually up
+# at capture time (Eth1/49 confirmed "up", 40G, FD, CR4 via `show interface
+# eth1/49` and bcm-sdk-shell's own `ps xe48`). Method: `feature bash-shell`
+# -> `run bash` -> `sudo /isan/bin/bcm-sdk-shell`, then `phy xe48 0x01<reg>`
+# per register, reading the DevAd 1 (PMA/PMD) line -- see
+# nosaic-switch/platform/cisco-n3172tq/tools/mkretimer.sh for the register
+# list and why these three. Full methodology write-up:
+# platform/nosaic-broadcom/docs/retimer-capture.md.
+#
+# These values are IDENTICAL to what nosaic-switch's own mkretimer.sh
+# captured for cages 65 and 69 on the OTHER physical 3172TQ chassis
+# (n3172tq, not this spare) -- now a fourth independent data point (two
+# cages, two chassis) agreeing on the same tune, which reads as a property
+# of the BCM84328 part/this board design in general, not a per-cage or
+# per-chassis value. See docs/retimer-capture.md for the full case.
+retimer_84328_49_0xc80e=0x0202
+retimer_84328_49_0xc876=0x0001
+retimer_84328_49_0xc87c=0xffb1
+
+# Cage 53 (front-panel port 50, Eth1/50) -- same "universal tune" value as
+# port 49, per nosaic-switch's own finding that this triple is identical
+# across every cage/chassis it has captured. Confirmed live on this exact
+# spare chassis's own stock NX-OS during port 49's capture session, carried
+# to this cage on that evidence rather than invented. Applied regardless of
+# this cage being SR4 (fiber, QSFP-40G-SR-BD, confirmed via this chassis's
+# own NX-OS transceiver EEPROM read) rather than CR4/DAC like port 49 --
+# nosaic_phy_cage_tune()/phy_cage_tune() apply to both interface types the
+# same way; only the cage-enable bit forcing differs by type.
+retimer_84328_53_0xc80e=0x0202
+retimer_84328_53_0xc876=0x0001
+retimer_84328_53_0xc87c=0xffb1

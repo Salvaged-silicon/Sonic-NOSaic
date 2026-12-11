@@ -1,0 +1,37 @@
+Sonic-NOSaic: libsai-nosaic and the nosaic-broadcom platform
+Copyright 2026 The Sonic-NOSaic Authors
+
+Everything under platform/nosaic-broadcom/ that is not in the OpenBCM
+submodule, and device/cisco/x86_64-cisco_n3172tq-r0/, is licensed under the
+Apache License, Version 2.0 (see LICENSE in the repository root). This
+includes libsai-nosaic, the kernel-module build glue, the tools and the
+documentation.
+
+Parts of libsai-nosaic and sonic_platform are ported from NOSaic
+(https://github.com/salvaged-silicon/nosaic-switch), Copyright 2026 The
+NOSaic Authors, also Apache-2.0.
+
+Third-party components this work builds on, under their own licenses:
+
+- OpenBCM SDK (platform/nosaic-broadcom/OpenBCM, a submodule; based on
+  https://github.com/bisdn/OpenBCM). The SDK is licensed by Broadcom under
+  the agreement in OpenBCM/Legal/LICENSE, with external components listed
+  in OpenBCM/Legal/EXTLICENSE. That agreement permits distributing the
+  source and derivative works, provided Broadcom's notices are kept.
+  libsai-nosaic links the SDK into libsai.so, so a built libsai.so is
+  distributed under those terms as well as Apache-2.0 for our part. The
+  agreement disclaims all warranty and excludes high-risk uses; read it
+  before distributing a build.
+
+- OpenBCM kernel modules (bcm-knet and the BDE modules, built by
+  kernel-modules/bde/ as nosaic_knet.ko, nosaic_bde.ko, nosaic_user_bde.ko):
+  GNU General Public License, version 2, per their source headers.
+  libsai-nosaic talks to them only through their device-file interfaces.
+
+- SONiC (sonic-buildimage, sonic-swss, sonic-sairedis, sonic-swss-common)
+  and the SAI headers: Apache-2.0, per their own LICENSE files. Changes made
+  for Sonic-NOSaic are recorded in each submodule's history.
+
+No Cisco software is included. The N3172TQ port map, lane wiring, retimer
+values and IDPROM field layout are hardware facts measured on the units
+themselves, for interoperability.
