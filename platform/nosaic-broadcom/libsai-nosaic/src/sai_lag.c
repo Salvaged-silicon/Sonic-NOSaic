@@ -23,6 +23,16 @@
  *     the LAG but not (yet) in the trunk table gets no source knockout, and
  *     the far end saw its own broadcasts come back over the other link.
  *
+ * Hash: RTAG7 (BCM_TRUNK_PSC_PORTFLOW), a CRC over MACs, IPs, protocol and
+ * L4 ports, not the legacy BCM_TRUNK_PSC_SRCDSTIP. The legacy one keeps the
+ * low bits of source XOR destination, so with two members it is their
+ * parity: nosaic-switch measured every flow leaving by one member of a
+ * 3172TQ LAG on point-to-point /29s. ECMP (sai_switch.c) already set up
+ * hash bank 0 for IPv4; lag_hash_init() fills in what trunks need on top.
+ *
+ * Learning: off (FWD only) on a routed LAG's members, as nosaic-switch does.
+ * Its next hops name the trunk, so a learned entry can only be wrong.
+ *
  * Object ids:
  *   LAG         handle = index + 1
  *   LAG member  handle = (index << 16) | bcm port
@@ -36,6 +46,7 @@
 #include <bcm/vlan.h>
 #include <bcm/stg.h>
 #include <bcm/l2.h>
+#include <bcm/switch.h>
 #include <bcm/error.h>
 
 #include <stdio.h>
@@ -62,6 +73,7 @@ typedef struct {
 } nosaic_lag_t;
 
 static nosaic_lag_t g_lag[NOSAIC_MAX_LAG];
+static int g_lag_psc = BCM_TRUNK_PSC_SRCDSTIP; /* PORTFLOW once lag_hash_init works */
 
 #define VID_TEST(a, v) ((a)[(v) >> 3] & (1 << ((v) & 7)))
 #define VID_SET(a, v)  ((a)[(v) >> 3] |= (unsigned char)(1 << ((v) & 7)))
@@ -170,6 +182,63 @@ static void stp_forward(bcm_vlan_t vid, bcm_port_t port)
     }
 }
 
+/* RTAG7 for trunks, once. Both field banks get the same fields, so the
+ * answer doesn't depend on which bank the chip picks for a trunk. Bank 0's
+ * CRC config and seed stay as sai_switch.c set them for ECMP. */
+static void lag_hash_init(void)
+{
+    static int done;
+    const int ip4 = BCM_HASH_FIELD_IP4SRC_LO | BCM_HASH_FIELD_IP4SRC_HI |
+                    BCM_HASH_FIELD_IP4DST_LO | BCM_HASH_FIELD_IP4DST_HI |
+                    BCM_HASH_FIELD_PROTOCOL;
+    const int ip6 = BCM_HASH_FIELD_IP6SRC_LO | BCM_HASH_FIELD_IP6SRC_HI |
+                    BCM_HASH_FIELD_IP6DST_LO | BCM_HASH_FIELD_IP6DST_HI |
+                    BCM_HASH_FIELD_NXT_HDR;
+    const int l4 = BCM_HASH_FIELD_SRCL4 | BCM_HASH_FIELD_DSTL4;
+    const int l2 = BCM_HASH_FIELD_MACDA_LO | BCM_HASH_FIELD_MACDA_MI |
+                   BCM_HASH_FIELD_MACDA_HI | BCM_HASH_FIELD_MACSA_LO |
+                   BCM_HASH_FIELD_MACSA_MI | BCM_HASH_FIELD_MACSA_HI |
+                   BCM_HASH_FIELD_ETHER_TYPE | BCM_HASH_FIELD_VLAN;
+    const struct { bcm_switch_control_t c; int v; int must; } set[] = {
+        { bcmSwitchHashIP4Field1,                 ip4 | l4, 1 },
+        { bcmSwitchHashIP4TcpUdpField1,           ip4 | l4, 0 },
+        { bcmSwitchHashIP4TcpUdpPortsEqualField1, ip4 | l4, 0 },
+        { bcmSwitchHashIP6Field0,                 ip6,      0 },
+        { bcmSwitchHashIP6Field1,                 ip6,      0 },
+        { bcmSwitchHashIP6TcpUdpField0,           ip6 | l4, 0 },
+        { bcmSwitchHashIP6TcpUdpField1,           ip6 | l4, 0 },
+        { bcmSwitchHashIP6TcpUdpPortsEqualField0, ip6 | l4, 0 },
+        { bcmSwitchHashIP6TcpUdpPortsEqualField1, ip6 | l4, 0 },
+        { bcmSwitchHashL2Field0,                  l2,       1 },
+        { bcmSwitchHashL2Field1,                  l2,       1 },
+        { bcmSwitchHashField1Config,  BCM_HASH_FIELD_CONFIG_CRC32HI, 1 },
+        { bcmSwitchHashSeed1,                     0x5a5a5a5a, 0 },
+    };
+    int unit = g_nosaic_switch.bcm_unit, i, rv, hc = 0;
+
+    if (done) {
+        return;
+    }
+    done = 1;
+    for (i = 0; i < (int)(sizeof(set) / sizeof(set[0])); i++) {
+        rv = bcm_switch_control_set(unit, set[i].c, set[i].v);
+        if (BCM_FAILURE(rv) && set[i].must) {
+            printf("NOSAIC-DIAG: lag hash control %d rv=%d (%s); trunks keep "
+                   "the legacy source/destination IP hash\n",
+                   (int)set[i].c, rv, bcm_errmsg(rv));
+            fflush(stdout);
+            return;
+        }
+    }
+    if (bcm_switch_control_get(unit, bcmSwitchHashControl, &hc) == BCM_E_NONE) {
+        (void)bcm_switch_control_set(unit, bcmSwitchHashControl,
+                                     hc | BCM_HASH_CONTROL_TRUNK_NUC_ENHANCE);
+    }
+    g_lag_psc = BCM_TRUNK_PSC_PORTFLOW;
+    printf("NOSAIC-DIAG: lag: trunks hash by RTAG7\n");
+    fflush(stdout);
+}
+
 /* The trunk table: exactly the members with egress enabled. */
 static int lag_publish(nosaic_lag_t *g)
 {
@@ -192,7 +261,7 @@ static int lag_publish(nosaic_lag_t *g)
         n++;
     }
     bcm_trunk_info_t_init(&info);
-    info.psc = BCM_TRUNK_PSC_SRCDSTIP;
+    info.psc = g_lag_psc;
     info.dlf_index = -1;
     info.mc_index = -1;
     info.ipmc_index = -1;
@@ -263,6 +332,7 @@ static void member_apply(nosaic_lag_t *g, bcm_port_t port)
         port_vlan_add(port, g->rif_vid, 1);
         port_vlan_remove(port, 1);
         stp_forward(g->rif_vid, port);
+        (void)bcm_port_learn_set(unit, port, BCM_PORT_LEARN_FWD);
     }
     if (pvid) {
         (void)bcm_port_untagged_vlan_set(unit, port, pvid);
@@ -280,6 +350,8 @@ static void member_unapply(nosaic_lag_t *g, bcm_port_t port)
     }
     if (g->rif_vid) {
         port_vlan_remove(port, g->rif_vid);
+        (void)bcm_port_learn_set(g_nosaic_switch.bcm_unit, port,
+                                 BCM_PORT_LEARN_ARL | BCM_PORT_LEARN_FWD);
     }
     (void)bcm_port_untagged_vlan_set(g_nosaic_switch.bcm_unit, port, 1);
 }
@@ -356,6 +428,8 @@ void nosaic_lag_rif_detach(int ep)
         port_vlan_remove(g->m[i].port, g->rif_vid);
         (void)bcm_port_untagged_vlan_set(g_nosaic_switch.bcm_unit, g->m[i].port,
                                          g->pvid ? g->pvid : 1);
+        (void)bcm_port_learn_set(g_nosaic_switch.bcm_unit, g->m[i].port,
+                                 BCM_PORT_LEARN_ARL | BCM_PORT_LEARN_FWD);
     }
     g->rif_vid = 0;
 }
@@ -421,6 +495,7 @@ static sai_status_t nosaic_create_lag(
         return SAI_STATUS_TABLE_FULL;
     }
     memset(g, 0, sizeof(*g));
+    lag_hash_init();
     rv = bcm_trunk_create(g_nosaic_switch.bcm_unit, 0, &g->tid);
     if (BCM_FAILURE(rv)) {
         printf("NOSAIC-DIAG: bcm_trunk_create rv=%d (%s)\n", rv, bcm_errmsg(rv));
