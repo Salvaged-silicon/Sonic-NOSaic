@@ -30,7 +30,7 @@ expect {
   timeout { puts \"\n==SYNCD_TIMEOUT==\"; exit 1 }
 }
 sleep 1
-send \"LD_LIBRARY_PATH=/opt ./orchagent -m $SWITCH_MAC $MODE -t 400 &\r\"
+send \"LD_LIBRARY_PATH=/opt ./orchagent -m $SWITCH_MAC $MODE -t 400 -I 0 &\r\"
 set timeout 420
 expect {
   -re \"terminate called|Segmentation|Aborting orchagent|Aborted\" { puts \"\n==FAILURE_SEEN==\" ; sleep 8; exit 1 }
