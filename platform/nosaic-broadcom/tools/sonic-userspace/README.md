@@ -28,6 +28,7 @@ carry, and the order things must start in.
 | `build-l2.sh <out.tar.gz>` | build host | Builds vlanmgrd from the in-tree sonic-swss and packs it with the host's iproute2 `ip`/`bridge` and their non-glibc libraries. The output is `l2-payload.tar.gz`, which unpacks to `/opt/vlanmgrd` and `/opt/iproute2/`. |
 | `bridge-shim` | switch | Becomes `/sbin/bridge`: runs `/opt/iproute2/bridge` (vlanmgrd's `bridge vlan ...`). |
 | `gen-port-cfg.sh <py-payload-dir>` | build host | Regenerates `cfg_db.txt`'s PORT block from the device directory's `port_config.ini` with sonic-cfggen (as a stock image builds PORT at first boot). |
+| `sonic-proof.sh` | switch | One-screen report for a screenshot: chip on PCI, SAI config, running SONiC daemons, ports up, objects in ASIC_DB, FRR, platform sensors. Prints no addresses or MACs. Run `busybox tftp -g -r sonic-proof.sh -l /tmp/p.sh $TFTP; busybox sh /tmp/p.sh`. |
 | `ip-shim` | switch | Becomes `/sbin/ip`. If the L2 payload's `/opt/iproute2/ip` is present it runs that. Otherwise it runs busybox ip, translating the two Loopback forms intfmgrd uses that busybox rejects. |
 | `frr.conf`, `vtysh.conf` | switch | Minimal integrated FRR config. |
 | `bash-shim` | switch | Becomes `/bin/bash`; cfgmgr execs `/bin/bash -c`. |
