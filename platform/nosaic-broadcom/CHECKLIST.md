@@ -57,8 +57,10 @@ where almost all of the recent work has gone.
 **Not implemented at all yet (status refreshed 2026-12-11):**
 - ✅ LAG (2026-12-11, `sai_lag.c`; see item 6 under "Next up").
 - ✅ ACL, ingress (2026-12-11, `sai_acl.c`; see item 8 under "Next up").
-- ⬜ Buffer
-- ⬜ QoS (map/scheduler/WRED)
+- 🔶 Buffer (2026-12-11, `sai_qos.c`): pools/profiles/PGs as SAI objects;
+  only queue profiles reach hardware (see item 8).
+- ✅ QoS: queues, scheduler groups, schedulers, WRED, DSCP/DOT1P/TC maps
+  (2026-12-11, `sai_qos.c`; see item 8).
 - ⬜ Mirror, sFlow, tunnels, and everything else outside the core set
 
 Per the original plan, everything outside this core set should return
@@ -1076,7 +1078,7 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Also: `tools/nbi-build` didn't compile as committed (`nbi.go` and
      `main.go` both defined the builder); `nbi.go` is removed, and the
      rebuilt tool's output is byte-identical to the old binary's.
-8. 🔶 ACL, then QoS/buffer; async mode (`-z redis_async`). **Ingress ACLs
+8. 🔶 ACL, then QoS/buffer; async mode (`-z redis_async`) still to do. **Ingress ACLs
    work through SONiC on hardware, 2026-12-11.** `sai_acl.c` implements
    SAI_API_ACL on the ingress FP: tables (one FP group each, qualifier set
    from the table's FIELD_* attributes), entries, counters, L4 port ranges,
@@ -1116,6 +1118,63 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Test-time fix: `sonic-setup.sh` seeded `LOGGER|SAI_API_*` with level
      `NOTICE`; those want `SAI_LOG_LEVEL_NOTICE`. Only the output mattered,
      but syncd logged an error per API.
+   - **QoS and buffers through SONiC on hardware, 2026-12-11.** `sai_qos.c`
+     implements SAI_API_QUEUE, SCHEDULER_GROUP, SCHEDULER, WRED, QOS_MAP
+     and BUFFER, plus the port's QOS_* attributes. The chip stays in the
+     SDK's default (non-ETS) cosq mode and is programmed per port and class.
+     - Per front port: 16 queues (UC 0-7, then MC 0-7), 9 scheduler groups
+       (a root plus one per class, holding that class's UC and MC queue), 8
+       PGs. syncd discovered all of them at start: 864 / 486 / 432.
+     - `config.bcm` needs `bcm_num_cos=8`: the SDK defaults to 4 classes
+       (`BCM_COS_DEFAULT`), and queues 4-7 had no counters until it was set.
+       Added to the N3172TQ config; the library logs the class count it
+       finds.
+     - Tested with traffic forwarded 7050TX et7 -> Ethernet6 -> Ethernet48
+       -> NOSaic 3172TQ eth1_49 (runtime addresses, removed afterwards):
+       - Queue counters (`FLEX_COUNTER_TABLE|QUEUE`): packets, bytes and
+         drops per UC/MC queue; 30 DSCP 46 probes counted in the queue
+         they went to.
+       - DSCP_TO_TC (46 -> 5) + TC_TO_QUEUE (5 -> 3): probes moved from
+         queue 0 to queue 3; back to 0 after the maps were removed.
+       - Queue shaper (pir 32000 B/s = 256 kbit/s): 100 pps of 1400-byte
+         pings, 0.58 ms RTT before; queued for up to 21 s after (the
+         default queue limit is a static 12.4 MB, so nothing dropped).
+       - Buffer profile on the queue (static, 20000 B shared): max RTT
+         1.16 s; 350 sent + 1154 dropped = the 1500 pings, matching the
+         queue's drop counter exactly.
+       - WRED (green 10-40 KB, 100%): max RTT 1.04 s, drops counted in the
+         queue's DROPPED_PACKETS.
+       - Port shaper (PORT_QOS_MAP scheduler, 256 kbit/s): RTT up to 1.8 s
+         with the queue unshaped.
+       - Each apply logs the SDK's read-back (mode/weight/rates, WRED curve,
+         queue min/shared limits). Removing everything restored the read
+         back defaults (DRR weight 1, no shaping, WRED off, 12.4 MB static).
+     - Hardware behaviour to know: TD2 picks the TC->queue map by the
+       INGRESS port, not the egress port SAI binds it to (the 5 -> 3 map
+       worked bound on Ethernet6 only). SONiC binds the same map to every
+       port, which makes the two the same.
+     - Not done / known gaps:
+       - Strict priority is verified by read-back only. Both STRICT and the
+         default gave the same probe latency through a port shaper, whose
+         own bucket dominates; a line-rate congested port would tell them
+         apart.
+       - Buffers: pools and PG profiles are stored, not programmed. A queue
+         profile sets the queue's min and static shared limit; DYNAMIC
+         turns the dynamic threshold on with the chip's default alpha (the
+         alpha registers need queue gports, i.e. ETS mode).
+       - buffermgrd isn't in the daemon set, so CONFIG_DB `BUFFER_*` never
+         reaches orchagent (which reads APPL_DB `BUFFER_*_TABLE`); the test
+         wrote APPL_DB directly through the producer-state protocol.
+       - One RR mode per port on TD2: mixing WRR and DWRR classes on a port
+         ends up as the last one set.
+       - No PFC / lossless: TC_TO_PG and PFC maps are stored only;
+         PRIORITY_FLOW_CONTROL refuses non-zero. No egress remarking
+         (TC_AND_COLOR_TO_DSCP/DOT1P), no switch-level DSCP_TO_TC, no
+         packet-rate class shaping, no PG/pool stats.
+       - CPU port queues aren't exposed as SAI queues (CoPP shapes them
+         through sai_policer.c).
+     - Debug: while `/tmp/nosaic_qdbg` lists bcm ports, every queue-0 poll
+       logs all the MMU drop counters for them.
 9. ⬜ **Platform reverse-engineering to-do** (neither NOSaic nor cisco-re
    has these maps; added 2026-12-11):
    - QSFP control lines: ModPrsL / ResetL / LPMode / ModSelL / IntL on

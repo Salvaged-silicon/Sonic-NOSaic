@@ -505,6 +505,12 @@ static sai_status_t nosaic_set_port_attribute(
     if (status != SAI_STATUS_SUCCESS) {
         return status;
     }
+    {
+        sai_attribute_t a = *attr;
+        if (nosaic_qos_port_attr(1, p, &a, &status)) {
+            return status; /* QoS attributes: sai_qos.c */
+        }
+    }
 
     switch (attr->id) {
     case SAI_PORT_ATTR_ADMIN_STATE:
@@ -580,6 +586,12 @@ static sai_status_t nosaic_get_port_attribute(
     }
 
     for (i = 0; i < attr_count; i++) {
+        if (nosaic_qos_port_attr(0, p, &attr_list[i], &status)) {
+            if (status != SAI_STATUS_SUCCESS) {
+                return status; /* QoS attributes: sai_qos.c */
+            }
+            continue;
+        }
         switch (attr_list[i].id) {
         case SAI_PORT_ATTR_ADMIN_STATE:
             rv = bcm_port_enable_get(g_nosaic_switch.bcm_unit, p, &ival);
@@ -681,19 +693,6 @@ static sai_status_t nosaic_get_port_attribute(
             attr_list[i].value.u32list.count = n;
             break;
         }
-        case SAI_PORT_ATTR_NUMBER_OF_INGRESS_PRIORITY_GROUPS:
-        case SAI_PORT_ATTR_QOS_NUMBER_OF_QUEUES:
-        case SAI_PORT_ATTR_QOS_NUMBER_OF_SCHEDULER_GROUPS:
-            /* No queue/PG/scheduler-group objects modelled yet (SAI_API_
-             * QUEUE/BUFFER/SCHEDULER_GROUP are unimplemented), so report
-             * none rather than fail -- PortsOrch's port init needs these. */
-            attr_list[i].value.u32 = 0;
-            break;
-        case SAI_PORT_ATTR_INGRESS_PRIORITY_GROUP_LIST:
-        case SAI_PORT_ATTR_QOS_QUEUE_LIST:
-        case SAI_PORT_ATTR_QOS_SCHEDULER_GROUP_LIST:
-            attr_list[i].value.objlist.count = 0;
-            break;
         case SAI_PORT_ATTR_HW_LANE_LIST: {
             /* syncd's SaiSwitch constructor requires this for every port
              * (lane map check) and refuses to start the switch without it.

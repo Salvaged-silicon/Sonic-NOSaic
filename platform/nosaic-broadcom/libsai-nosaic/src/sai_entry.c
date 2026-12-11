@@ -105,6 +105,24 @@ sai_status_t sai_api_query(
     case SAI_API_ACL:
         *api_method_table = &nosaic_acl_api;
         return SAI_STATUS_SUCCESS;
+    case SAI_API_QUEUE:
+        *api_method_table = &nosaic_queue_api;
+        return SAI_STATUS_SUCCESS;
+    case SAI_API_SCHEDULER_GROUP:
+        *api_method_table = &nosaic_scheduler_group_api;
+        return SAI_STATUS_SUCCESS;
+    case SAI_API_SCHEDULER:
+        *api_method_table = &nosaic_scheduler_api;
+        return SAI_STATUS_SUCCESS;
+    case SAI_API_WRED:
+        *api_method_table = &nosaic_wred_api;
+        return SAI_STATUS_SUCCESS;
+    case SAI_API_QOS_MAP:
+        *api_method_table = &nosaic_qos_map_api;
+        return SAI_STATUS_SUCCESS;
+    case SAI_API_BUFFER:
+        *api_method_table = &nosaic_buffer_api;
+        return SAI_STATUS_SUCCESS;
     default:
         *api_method_table = NULL;
         return SAI_STATUS_NOT_IMPLEMENTED;
@@ -243,6 +261,9 @@ sai_status_t sai_query_stats_capability(
     (void)switch_id;
     if (object_type == SAI_OBJECT_TYPE_PORT) {
         return nosaic_port_stats_capability(stats_capability);
+    }
+    if (object_type == SAI_OBJECT_TYPE_QUEUE) {
+        return nosaic_queue_stats_capability(stats_capability);
     }
     if (stats_capability != NULL) {
         stats_capability->count = 0;

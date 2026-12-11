@@ -266,4 +266,16 @@ sai_object_id_t nosaic_acl_lag_bound(int ep);
 void nosaic_acl_lag_changed(int ep);
 sai_status_t nosaic_acl_stage_capability(int ingress, sai_acl_capability_t *cap);
 
+/* sai_qos.c: queues, scheduler groups, schedulers, WRED, QoS maps and
+ * buffers. nosaic_qos_port_attr handles a port's QoS attributes: returns 1
+ * (with *st set) if the attribute is one of them, 0 if not. */
+extern sai_queue_api_t nosaic_queue_api;
+extern sai_scheduler_group_api_t nosaic_scheduler_group_api;
+extern sai_scheduler_api_t nosaic_scheduler_api;
+extern sai_wred_api_t nosaic_wred_api;
+extern sai_qos_map_api_t nosaic_qos_map_api;
+extern sai_buffer_api_t nosaic_buffer_api;
+int nosaic_qos_port_attr(int set, bcm_port_t p, sai_attribute_t *a, sai_status_t *st);
+sai_status_t nosaic_queue_stats_capability(sai_stat_capability_list_t *list);
+
 #endif /* NOSAIC_SAI_INTERNAL_H */

@@ -45,6 +45,11 @@ rate_ext_mdio_divisor.0=0x80
 l3_max_ecmp_mode=1
 l3_intf_vlan_split_egress=1
 
+# --- SONiC QoS (libsai-nosaic sai_qos.c) ---
+# 8 classes per port: SONiC's 8 traffic classes, one unicast and one
+# multicast queue each. The SDK's default is 4 (BCM_COS_DEFAULT).
+bcm_num_cos=8
+
 # --- Per-port properties: real captured port map and PHY wiring ---
 # All 24 lanes of the six cages, not just the primaries -- same reasoning
 # as the aux-voltage/fiber-pref/portmap entries elsewhere in this file.

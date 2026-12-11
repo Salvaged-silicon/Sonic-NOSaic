@@ -735,6 +735,16 @@ static sai_status_t nosaic_get_switch_attribute(
         case SAI_SWITCH_ATTR_MAX_ACL_ACTION_COUNT:
             attr_list[i].value.u32 = 16;
             break;
+        case SAI_SWITCH_ATTR_TOTAL_BUFFER_SIZE:
+            /* KB. Trident2's MMU: 12 MB of packet buffer (datasheet). */
+            attr_list[i].value.u64 = 12 * 1024;
+            break;
+        case SAI_SWITCH_ATTR_QOS_MAX_NUMBER_OF_TRAFFIC_CLASSES:
+            attr_list[i].value.u8 = 16;
+            break;
+        case SAI_SWITCH_ATTR_QOS_DEFAULT_TC:
+            attr_list[i].value.u8 = 0;
+            break;
         case SAI_SWITCH_ATTR_ACL_STAGE_INGRESS:
         case SAI_SWITCH_ATTR_ACL_STAGE_EGRESS: {
             sai_status_t st = nosaic_acl_stage_capability(
