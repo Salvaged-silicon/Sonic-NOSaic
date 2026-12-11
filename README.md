@@ -1,18 +1,99 @@
 # Sonic-NOSaic
 
-A SONiC fork targeting Broadcom Trident2 (BCM56850 family) and Trident2+
-(BCM56860) switches with no community SONiC platform support: Arista
-7050TX-64 (`BCM56855_A2`), Arista 7050SX2-72Q (`BCM56860_A0`), and Cisco
-Nexus 3172TQ (`BCM56854_A2`) — all confirmed from live hardware. See
-`platform/nosaic-broadcom/README.md` for the custom SAI project status and
-plan.
+SONiC for Broadcom Trident II / II+ switches that community SONiC doesn't
+support, starting with the **Cisco Nexus 3172TQ** (BCM56854, Trident II).
+It runs SONiC's own stack (syncd, orchagent, the swss daemons, FRR,
+bgpcfgd, pmon) on **libsai-nosaic**, a SAI implementation written from
+scratch against Broadcom's open [OpenBCM](https://github.com/bisdn/OpenBCM)
+SDK.
 
-This repo is forked from [sonic-net/sonic-buildimage](https://github.com/sonic-net/sonic-buildimage).
-The upstream CI badges below point at the upstream project's own pipelines,
-not this fork's.
+This is a fork of [sonic-net/sonic-buildimage](https://github.com/sonic-net/sonic-buildimage).
+Our work lives in `platform/nosaic-broadcom/` and
+`device/cisco/x86_64-cisco_n3172tq-r0/`. The rest of the tree is upstream.
 
+## Status
 
-## Build SONiC Switch Images
+Running on a Nexus 3172TQ in the lab. Verified on hardware:
+
+- syncd and orchagent drive the ASIC through libsai-nosaic.
+- L3 forwarding in hardware: IPv4 and IPv6, ECMP with failover, and eBGP.
+- CoPP: per-trap CPU queues with policers.
+- Untagged VLANs with SVIs, plus FDB learning, ageing and flush.
+- Host interfaces as KNET netdevs.
+- Platform: fans, PSUs, board and ASIC temperatures, the system EEPROM, and
+  copper port LEDs.
+
+Not done yet:
+
+- LAG, ACL, QoS and buffers.
+- Tagged VLAN members.
+- QSFP transceiver control.
+- An installable image.
+
+Today the switch netboots a minimal Linux and fetches the SONiC payload by
+TFTP; nothing is written to the switch.
+
+Item-by-item status, with how each item was tested, is in
+[`platform/nosaic-broadcom/CHECKLIST.md`](platform/nosaic-broadcom/CHECKLIST.md).
+
+| Switch | Chip | State |
+|---|---|---|
+| Cisco Nexus 3172TQ | BCM56854_A2 (Trident II) | Running, see above |
+| Arista 7050TX-64 | BCM56855_A2 (Trident II) | Not started (same chip family) |
+| Arista 7050SX2-72Q | BCM56860_A0 (Trident II+) | Not started |
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `platform/nosaic-broadcom/libsai-nosaic/` | The SAI: C sources in `src/`, standalone hardware test in `test/` |
+| `platform/nosaic-broadcom/OpenBCM/` | Submodule: OpenBCM SDK (sdk-6.5.27) with our KNET and build fixes |
+| `platform/nosaic-broadcom/kernel-modules/bde/` | Builds OpenBCM's BDE and KNET kernel modules for the target kernel |
+| `platform/nosaic-broadcom/tools/nbi-build/` | Builds the netboot image the 3172TQ's loader boots |
+| `platform/nosaic-broadcom/tools/sonic-userspace/` | Builds and starts the SONiC payload: redis, swss daemons, FRR, bgpcfgd, pmon, vlanmgrd |
+| `platform/nosaic-broadcom/tools/lab/` | Console drivers for bring-up and on-switch checks |
+| `device/cisco/x86_64-cisco_n3172tq-r0/` | Port config, `sai.profile`, `config.bcm`, and `sonic_platform` |
+| `src/sonic-swss`, `src/sonic-sairedis`, `src/sonic-swss-common` | Submodules with small fixes for this platform |
+
+## Getting started
+
+```sh
+git clone https://github.com/Salvaged-silicon/Sonic-NOSaic.git
+cd Sonic-NOSaic
+git submodule update --init platform/nosaic-broadcom/OpenBCM \
+    src/sonic-swss src/sonic-sairedis src/sonic-swss-common
+git -C src/sonic-sairedis submodule update --init SAI
+```
+
+The OpenBCM submodule is large (about 500 MB of history).
+
+- **Build:** start at [`platform/nosaic-broadcom/README.md`](platform/nosaic-broadcom/README.md).
+  It covers the SDK, `libsai-nosaic`, the kernel modules and the netboot image.
+- **Run:** [`tools/sonic-userspace/README.md`](platform/nosaic-broadcom/tools/sonic-userspace/README.md)
+  covers the payloads and bring-up scripts.
+- **Lab settings:** copy [`tools/lab/lab.env.example`](platform/nosaic-broadcom/tools/lab/lab.env.example)
+  to `lab.env` for your console and TFTP server.
+
+On a running switch, `tools/sonic-userspace/sonic-proof.sh` prints a
+one-screen summary: the chip, the SAI, the running SONiC daemons, the ports
+and the objects programmed into the ASIC.
+
+## License
+
+Our code is Apache-2.0, as is the upstream SONiC code. The OpenBCM SDK is
+under Broadcom's license, and a built `libsai.so` includes it. OpenBCM's
+kernel modules are GPLv2. See
+[`platform/nosaic-broadcom/NOTICE`](platform/nosaic-broadcom/NOTICE).
+
+---
+
+## Upstream sonic-buildimage instructions
+
+Everything below is upstream's README, kept for reference. It describes
+building ONIE installer images for upstream's supported platforms. It
+doesn't build anything for the 3172TQ yet: use the steps above.
+
+### Build SONiC Switch Images
 
 # Description
 

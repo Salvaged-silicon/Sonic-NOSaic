@@ -98,24 +98,29 @@ Neighbor, Next Hop, Next Hop Group, LAG, Host Interface, STP, Policer,
 Buffer, QoS Map/Scheduler/WRED, ACL. Everything else (MACsec, SRv6, DTEL,
 PoE, TWAMP, ...) should return `SAI_STATUS_NOT_SUPPORTED` explicitly.
 
-## Layout (planned, not yet created)
+## Layout
 
 ```
 platform/nosaic-broadcom/
-  OpenBCM/              # submodule, vendor SDK — see above, don't commit its content
-  libsai-nosaic/        # Phase 3: the actual SAI implementation (not started)
-  README.md             # this file
+  OpenBCM/              # submodule: OpenBCM SDK (sdk-6.5.27) with our fixes
+  libsai-nosaic/        # the SAI: src/ (one file per SAI API), test/ (hardware harness)
+  kernel-modules/bde/   # builds BDE and KNET as nosaic_bde/nosaic_user_bde/nosaic_knet.ko
+  tools/nbi-build/      # netboot image builder for the 3172TQ loader
+  tools/sonic-userspace/ # SONiC payload build and bring-up scripts
+  tools/lab/            # console drivers (hwsonic.sh, runchk.sh)
+  docs/                 # nbi-build, syncd dev build, retimer capture
+  config-capture/       # config.bcm and port map for the N3172TQ
+  CHECKLIST.md          # current status, item by item
+  NOTICE                # licensing
 ```
 
-## Next steps (see top-level plan)
+## Next steps
 
-1. ~~**Phase 0**~~ — done, see table above.
-2. **Phase 2**: build OpenBCM's KNET module + SDK for `BCM56854_A2` and prove
-   basic port/VLAN/FDB control via OpenBCM's own diagnostic shell — before any
-   SAI code is written. This is the actual go/no-go gate for the project.
-   `datapath/td2/sdk.c` in the `nosaic-switch` repo is useful *reading*
-   for the attach sequence (`soc_cm_device_create(dev_id, rev_id, bde)`) but
-   is not linked or copied — this implementation is independent (Option B).
+See "Next up" in [CHECKLIST.md](CHECKLIST.md): LAG, a reboot-durable image,
+ACL and QoS, and the remaining platform pieces (QSFP control, chassis LEDs).
+The sections below are the project's dated notes, kept as a record of how
+each piece was found and fixed. Some describe states that were later
+resolved; CHECKLIST.md is the current truth.
 
 ### Build-system finding (tried, documented, not yet solved)
 
