@@ -1,0 +1,100 @@
+#!/bin/sh
+# /init of the Sonic-NOSaic boot NBI: brings SONiC up from bootflash with
+# no TFTP server and no one at the console.
+#
+# The NBI holds only a kernel, a static busybox and this script: the loader
+# can't load an NBI over ~32 MiB (docs/nbi-build.md). Everything else is in
+# bootflash:sonic/ (NX-OS's bootflash, /dev/sda3, ext3), put there by
+# stage-bootflash.sh, and is read with the kernel's own block driver:
+#   site.env            this switch's addresses and file choices (not in git)
+#   *.tar.gz, *.gz      the payloads, unpacked here and by sonic-setup.sh
+#   sonic-*.sh          ../sonic-userspace, run from here
+# bootflash is mounted read-only: nothing here writes to NX-OS's file system.
+#
+# Console: press Enter within 5 s of "SONIC-BOOT: autostart" to get a shell
+# without starting SONiC. A file bootflash:sonic/noautostart does the same.
+B=/bin/busybox
+$B mount -t devtmpfs none /dev 2>/dev/null
+$B mkdir -p /dev/pts; $B mount -t devpts devpts /dev/pts   # ptys for sonic-start.sh
+$B mount -t proc none /proc 2>/dev/null
+$B mount -t sysfs none /sys 2>/dev/null
+$B mkdir -p /tmp /mnt/bf /var/run/redis /var/log /usr/share/swss
+$B chmod 777 /var/run/redis
+echo "SONIC-BOOT: start"
+
+# bootflash. The eUSB disk takes a few seconds to enumerate. ext4, not ext3:
+# a power cycle leaves the journal dirty, and only the ext4 driver recovers
+# it on a read-only mount.
+$B mknod -m 660 /dev/sda3 b 8 3 2>/dev/null
+i=0
+while [ $i -lt 30 ]; do
+    $B mount -t ext4 -o ro /dev/sda3 /mnt/bf 2>/dev/null && break
+    i=$((i + 1)); $B sleep 1
+done
+D=/mnt/bf/sonic
+if [ ! -f $D/site.env ]; then
+    echo "SONIC-BOOT: no bootflash:sonic/site.env (mount tries: $i); shell only"
+    exec $B sh
+fi
+. $D/site.env
+echo "SONIC-BOOT: bootflash mounted"
+
+# Management port.
+if [ -n "$MGMT_IP" ]; then
+    i=0
+    while [ ! -e /sys/class/net/eth0 ] && [ $i -lt 20 ]; do i=$((i + 1)); $B sleep 1; done
+    [ -n "$MGMT_MAC" ] && $B ip link set eth0 address "$MGMT_MAC"
+    $B ip link set eth0 up
+    $B ip addr add "$MGMT_IP" dev eth0
+    [ -n "$MGMT_GW" ] && $B ip route add default via "$MGMT_GW"
+    echo "SONIC-BOOT: eth0 $MGMT_IP"
+fi
+
+# Payloads: the SAI runtime (libsai, syncd, redis, their libraries) to /,
+# orchagent and bgpcfgd's Python to /opt, then the overlay of binaries that
+# replace payload ones (stage-bootflash.sh records which).
+$B tar xzf $D/sai-payload.tar.gz -C / &&
+$B tar xzf $D/orchagent-payload.tar.gz -C /opt &&
+{ [ ! -f $D/bgpcfgd-py.tar.gz ] || $B tar xzf $D/bgpcfgd-py.tar.gz -C /opt; } &&
+{ [ ! -f $D/opt-overlay.tar.gz ] || $B tar xzf $D/opt-overlay.tar.gz -C /opt; } ||
+    echo "SONIC-BOOT: a payload failed to unpack"
+for s in sonic-setup.sh sonic-daemons.sh sonic-start.sh; do $B cp $D/$s /opt/; done
+# The orchagent payload ships libfoo.so.X.Y.Z only. Without the soname links
+# in /opt, the loader resolves libswsscommon.so.0 etc. to the older copies
+# sai-payload put in /lib, and syncd fails a symbol lookup.
+for f in /opt/lib*.so.*; do
+    [ -L "$f" ] && continue
+    n=$f
+    while case ${n##*.so} in .*.*) true ;; *) false ;; esac; do
+        n=${n%.*}; [ -e "$n" ] || $B ln -s "${f##*/}" "$n"
+    done
+done
+echo "SONIC-BOOT: payloads unpacked"
+
+$B mknod -m 666 /dev/linux-kernel-bde c 127 0 2>/dev/null
+$B mknod -m 666 /dev/linux-user-bde c 126 0 2>/dev/null
+$B insmod /opt/nosaic_bde.ko
+$B insmod /opt/nosaic_user_bde.ko
+$B syslogd -O /var/log/messages -s 4096
+
+# As the bring-up init did: everything after this inherits it.
+export LD_LIBRARY_PATH=/opt:/lib/x86_64-linux-gnu
+cd /opt
+./redis-server --unixsocket /var/run/redis/redis.sock \
+    --unixsocketperm 777 --port 6379 --daemonize yes --dir /tmp
+$B sleep 2
+
+echo "SONIC-BOOT: autostart in 5 s; press Enter for a shell instead"
+if [ -f $D/noautostart ] || read -t 5 _; then
+    echo "SONIC-BOOT: autostart skipped"
+else
+    SRC=$D $B sh /opt/sonic-setup.sh "${LIBSAI:-libsai.so.gz}" "${DAEMONS:-swss-daemons.tar.gz}" > /tmp/sonic-setup.log 2>&1
+    $B tail -1 /tmp/sonic-setup.log
+    SRC=$D SWITCH_MAC=$SWITCH_MAC $B sh /opt/sonic-start.sh
+fi
+
+# A shell on the console, as a child: an EOF ends it, not PID 1.
+while true; do
+    $B setsid $B cttyhack $B sh
+    $B sleep 1
+done

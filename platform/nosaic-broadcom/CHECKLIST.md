@@ -1046,9 +1046,37 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Not done: INGRESS_DISABLE (recorded only), SAI LAG hash attributes
      (the hash is fixed RTAG7), and moving traffic off a member on link-down
      before teamd notices (2 of 3500 shows that gap is small).
-7. ⬜ Reboot-durable image: stage the SONiC payload on bootflash and set
-   it up at boot, so a power cycle doesn't lose the stack (see the
-   32 MiB loader ceiling note in item 1).
+7. ✅ Reboot-durable image. **The spare comes back as SONiC by itself,
+   2026-12-11: a PDU power cycle with no one at the console reached
+   `SONIC_STARTED` in 5.5 minutes; no TFTP was involved.** See
+   [`tools/sonic-boot/README.md`](tools/sonic-boot/README.md).
+   - Non-destructive: NX-OS stays on the disk. SONiC is
+     `bootflash:/sonic-boot.nbi` (kernel + 16 MB initrd of busybox and
+     `init`, under the loader's ~32 MiB ceiling) plus `bootflash:sonic/`
+     (payloads, `site.env`). The loader's `menu.lst.local` (sda5 and sda6)
+     lists SONiC first, NX-OS second; `boot-menu.sh nxos` restores the
+     saved NX-OS menu.
+   - `init` mounts bootflash read-only, sets eth0 from `site.env`, unpacks
+     the payloads, then runs `sonic-setup.sh` and the new `sonic-start.sh`
+     (syncd -> orchagent at APPLY VIEW -> `sonic-daemons.sh`) with
+     `SRC=bootflash`. Enter within 5 s, or `bootflash:sonic/noautostart`,
+     gives a shell instead.
+   - After the boot, `sonic-proof.sh` shows the same state as the lab flow:
+     6 of 54 ports up, 8 IPv4 / 7 IPv6 routes and a neighbor in ASIC_DB,
+     FRR 10.7.1 routes, pmon fans/PSUs/temperatures.
+   - The first unattended start found three things the console flow had
+     been getting from earlier hand steps: missing soname links in `/opt`
+     (syncd took the older `libswsscommon` from `/lib`), swss's per-process
+     Logger output being switched to syslog by syncd's per-SAI-API logger
+     defaults, and block-buffered stdout into a file. Fixed in `init`,
+     `sonic-setup.sh` and `sonic-start.sh` (pty via `busybox script`).
+   - `/opt/orchagent` and `libsairedis.so.0.0.0` come from an
+     `opt-overlay.tar.gz` built from the lab's `orchagent-to1.gz` and
+     `libsairedis-dbg.so.gz`; neither is reproducible from the current tree
+     builds yet.
+   - Also: `tools/nbi-build` didn't compile as committed (`nbi.go` and
+     `main.go` both defined the builder); `nbi.go` is removed, and the
+     rebuilt tool's output is byte-identical to the old binary's.
 8. ⬜ ACL, then QoS/buffer; async mode (`-z redis_async`).
 9. ⬜ **Platform reverse-engineering to-do** (neither NOSaic nor cisco-re
    has these maps; added 2026-12-11):
