@@ -11,6 +11,12 @@
  * this silicon. Those vids (4001..4093) are therefore not available to
  * SONiC VLAN config while the port is routed.
  *
+ * TYPE_PORT on a LAG (PORT_ID a SAI_OBJECT_TYPE_LAG): the same recipe on
+ * vid NOSAIC_RIF_LAG_VID_BASE + LAG index (3968..3999), applied by
+ * sai_lag.c to every member port, including ones that join later. The
+ * RIF's egress "port" is then the LAG's trunk gport, which
+ * bcm_l3_egress_create resolves to a TGID itself.
+ *
  * MY_STATION: the chip only routes a frame whose destination MAC has a
  * station entry, so each distinct RIF MAC gets one (refcounted -- every
  * RIF normally shares the switch MAC), plus, once, the 01:00:5e/24 and
@@ -41,6 +47,7 @@
 #define NOSAIC_RIF_PORT_VID_BASE 4000
 #define NOSAIC_RIF_PORT_MAX      93     /* vid 4093; 4094 is the punt vid */
 #define NOSAIC_PUNT_VID          4094
+#define NOSAIC_RIF_LAG_VID_BASE  3968   /* + LAG index, < NOSAIC_MAX_LAG */
 #define NOSAIC_MAX_HW_RIF        128
 #define NOSAIC_CPU_PORT          0
 
@@ -48,7 +55,7 @@ typedef struct {
     int used;
     sai_router_interface_type_t type;
     bcm_if_t intf;
-    bcm_port_t port;     /* TYPE_PORT only, else -1 */
+    bcm_port_t port;     /* TYPE_PORT only: endpoint (port or LAG), else -1 */
     bcm_vlan_t vid;
     bcm_mac_t mac;
     int station_id;      /* -1: none held by this RIF */
@@ -193,8 +200,33 @@ static int nosaic_port_rif_vlan_setup(bcm_port_t port, bcm_vlan_t vid)
 static void nosaic_port_rif_vlan_teardown(bcm_port_t port, bcm_vlan_t vid)
 {
     int unit = g_nosaic_switch.bcm_unit;
-    (void)bcm_port_untagged_vlan_set(unit, port, 1);
+    if (NOSAIC_EP_IS_LAG(port)) {
+        nosaic_lag_rif_detach(port);
+    } else {
+        (void)bcm_port_untagged_vlan_set(unit, port, 1);
+    }
     (void)bcm_vlan_destroy(unit, vid);
+}
+
+/* A routed LAG's VLAN: the CPU a member here, the member ports by sai_lag.c. */
+static int nosaic_lag_rif_vlan_setup(int ep, bcm_vlan_t vid)
+{
+    int unit = g_nosaic_switch.bcm_unit;
+    bcm_pbmp_t pbm, upbm;
+    int rv;
+
+    rv = bcm_vlan_create(unit, vid);
+    if (rv != BCM_E_NONE && rv != BCM_E_EXISTS) {
+        return rv;
+    }
+    BCM_PBMP_CLEAR(pbm);
+    BCM_PBMP_CLEAR(upbm);
+    BCM_PBMP_PORT_ADD(pbm, NOSAIC_CPU_PORT);
+    rv = bcm_vlan_port_add(unit, vid, pbm, upbm);
+    if (BCM_FAILURE(rv)) {
+        return rv;
+    }
+    return nosaic_lag_rif_attach(ep, vid);
 }
 
 int nosaic_rif_hw_get(sai_object_id_t rif_oid, nosaic_rif_hw_t *out)
@@ -219,7 +251,8 @@ int nosaic_rif_hw_get(sai_object_id_t rif_oid, nosaic_rif_hw_t *out)
     out->intf = r->intf;
     out->vrf = intf.l3a_vrf;
     out->vid = r->vid;
-    out->port = r->port;
+    out->port = NOSAIC_EP_IS_LAG(r->port) ? (bcm_port_t)nosaic_lag_gport(r->port)
+                                          : r->port;
     return 0;
 }
 
@@ -378,10 +411,16 @@ static sai_status_t nosaic_create_router_interface(
             have_vlan = 1;
             break;
         case SAI_ROUTER_INTERFACE_ATTR_PORT_ID:
-            if (NOSAIC_OID_TYPE(attr_list[i].value.oid) != SAI_OBJECT_TYPE_PORT) {
-                return SAI_STATUS_INVALID_ATTR_VALUE_0 + i; /* LAG: not yet */
+            if (NOSAIC_OID_TYPE(attr_list[i].value.oid) == SAI_OBJECT_TYPE_LAG) {
+                port = nosaic_lag_ep_from_oid(attr_list[i].value.oid);
+                if (port < 0) {
+                    return SAI_STATUS_INVALID_ATTR_VALUE_0 + i;
+                }
+            } else if (NOSAIC_OID_TYPE(attr_list[i].value.oid) == SAI_OBJECT_TYPE_PORT) {
+                port = (bcm_port_t)NOSAIC_OID_HANDLE(attr_list[i].value.oid);
+            } else {
+                return SAI_STATUS_INVALID_ATTR_VALUE_0 + i;
             }
-            port = (bcm_port_t)NOSAIC_OID_HANDLE(attr_list[i].value.oid);
             have_port = 1;
             break;
         case SAI_ROUTER_INTERFACE_ATTR_MTU:
@@ -419,10 +458,13 @@ static sai_status_t nosaic_create_router_interface(
         if (!have_vrf || !have_port) {
             return SAI_STATUS_MANDATORY_ATTRIBUTE_MISSING;
         }
-        if (port < 1 || port > NOSAIC_RIF_PORT_MAX) {
+        if (NOSAIC_EP_IS_LAG(port)) {
+            vid = (bcm_vlan_t)(NOSAIC_RIF_LAG_VID_BASE + NOSAIC_EP_LAG_IDX(port));
+        } else if (port < 1 || port > NOSAIC_RIF_PORT_MAX) {
             return SAI_STATUS_NOT_SUPPORTED;
+        } else {
+            vid = (bcm_vlan_t)(NOSAIC_RIF_PORT_VID_BASE + port);
         }
-        vid = (bcm_vlan_t)(NOSAIC_RIF_PORT_VID_BASE + port);
         have_vlan = 1;
     }
     if (!have_vrf || !have_vlan) {
@@ -458,7 +500,8 @@ static sai_status_t nosaic_create_router_interface(
         return SAI_STATUS_TABLE_FULL;
     }
     if (type == SAI_ROUTER_INTERFACE_TYPE_PORT) {
-        rv = nosaic_port_rif_vlan_setup(port, vid);
+        rv = NOSAIC_EP_IS_LAG(port) ? nosaic_lag_rif_vlan_setup(port, vid)
+                                    : nosaic_port_rif_vlan_setup(port, vid);
         if (BCM_FAILURE(rv)) {
             printf("NOSAIC-DIAG: port RIF vlan setup(port=%d, vid=%d) rv=%d (%s)\n",
                    port, vid, rv, bcm_errmsg(rv));
@@ -631,7 +674,9 @@ static sai_status_t nosaic_get_router_interface_attribute(
             if (r == NULL || r->type != SAI_ROUTER_INTERFACE_TYPE_PORT) {
                 return SAI_STATUS_INVALID_ATTRIBUTE_0 + i;
             }
-            attr_list[i].value.oid = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, r->port);
+            attr_list[i].value.oid = NOSAIC_EP_IS_LAG(r->port)
+                ? nosaic_lag_oid(r->port)
+                : NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, r->port);
             break;
         case SAI_ROUTER_INTERFACE_ATTR_MTU:
             attr_list[i].value.u32 = (uint32_t)intf.l3a_mtu;

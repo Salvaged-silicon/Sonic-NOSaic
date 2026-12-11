@@ -92,7 +92,9 @@ static int nosaic_mac_is_broadcast(const bcm_mac_t mac)
     return 1;
 }
 
-/* Port behind mac on this RIF: the RIF's own port, or an L2 lookup. */
+/* Port behind mac on this RIF: the RIF's own port (a trunk gport for a
+ * routed LAG), or an L2 lookup -- a trunk gport if it was learned on a LAG,
+ * which bcm_l3_egress_create resolves to a TGID itself. */
 static int nosaic_neighbor_port(const nosaic_rif_hw_t *rif, const bcm_mac_t mac,
                                 bcm_port_t *port)
 {
@@ -105,7 +107,11 @@ static int nosaic_neighbor_port(const nosaic_rif_hw_t *rif, const bcm_mac_t mac,
                                     rif->vid, &l2))) {
         return -1;
     }
-    *port = l2.port;
+    if (l2.flags & BCM_L2_TRUNK_MEMBER) {
+        BCM_GPORT_TRUNK_SET(*port, l2.tgid);
+    } else {
+        *port = l2.port;
+    }
     return 0;
 }
 

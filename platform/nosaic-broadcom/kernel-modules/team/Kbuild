@@ -1,0 +1,7 @@
+# Kbuild for the Linux team driver, built out of tree. The board's kernel
+# (6.12.105) has CONFIG_NET_TEAM unset, and teamd (SONiC's PortChannel
+# daemon) needs it. Sources are the kernel's own drivers/net/team, copied
+# in by build.sh from KERNEL_SRC and .gitignore'd, never committed.
+obj-m := team.o team_mode_loadbalance.o team_mode_roundrobin.o \
+	team_mode_activebackup.o team_mode_broadcast.o team_mode_random.o
+team-objs := team_core.o team_nl.o

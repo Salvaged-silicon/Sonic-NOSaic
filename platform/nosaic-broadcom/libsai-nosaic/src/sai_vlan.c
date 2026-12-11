@@ -12,8 +12,13 @@
  *
  * VLAN member object id encoding (ours, like sai_nosaic_internal.h's
  * switch/port encoding): bits 16-31 of the 48-bit handle are the vlan id,
- * bits 0-15 are the bcm port number -- enough to recover both ends of the
+ * bits 0-15 are the bridge port's endpoint (a bcm port number, or a LAG
+ * -- sai_nosaic_internal.h) -- enough to recover both ends of the
  * membership for remove_vlan_member without a separate lookup table.
+ *
+ * A LAG member of a VLAN is not a port bitmap here: sai_lag.c records it
+ * and puts every member port of the LAG in the VLAN, including ports that
+ * join later.
  */
 #include "sai_nosaic_internal.h"
 
@@ -163,10 +168,22 @@ static sai_status_t nosaic_get_vlan_attribute(
             if (BCM_FAILURE(rv)) {
                 return nosaic_bcm_rv_to_sai(rv);
             }
+            int k;
             BCM_PBMP_ASSIGN(fp, pbmp);
             BCM_PBMP_AND(fp, g_nosaic_switch.front_panel_ports);
+            /* A LAG's member ports are listed as the LAG's one member. */
+            BCM_PBMP_ITER(g_nosaic_switch.front_panel_ports, p) {
+                if (nosaic_lag_port_is_member(p)) {
+                    BCM_PBMP_PORT_REMOVE(fp, p);
+                }
+            }
             BCM_PBMP_ITER(fp, p) {
                 n++;
+            }
+            for (k = 0; k < NOSAIC_MAX_LAG; k++) {
+                if (nosaic_lag_vlan_untagged(NOSAIC_EP_LAG_BIT | k, vid) >= 0) {
+                    n++;
+                }
             }
             if (attr_list[i].value.objlist.count < n) {
                 attr_list[i].value.objlist.count = n;
@@ -177,6 +194,13 @@ static sai_status_t nosaic_get_vlan_attribute(
                 attr_list[i].value.objlist.list[n++] = NOSAIC_OID_MAKE(
                         SAI_OBJECT_TYPE_VLAN_MEMBER, 0,
                         NOSAIC_VLAN_MEMBER_HANDLE(vid, p));
+            }
+            for (k = 0; k < NOSAIC_MAX_LAG; k++) {
+                if (nosaic_lag_vlan_untagged(NOSAIC_EP_LAG_BIT | k, vid) >= 0) {
+                    attr_list[i].value.objlist.list[n++] = NOSAIC_OID_MAKE(
+                            SAI_OBJECT_TYPE_VLAN_MEMBER, 0,
+                            NOSAIC_VLAN_MEMBER_HANDLE(vid, NOSAIC_EP_LAG_BIT | k));
+                }
             }
             attr_list[i].value.objlist.count = n;
             break;
@@ -214,7 +238,17 @@ static sai_status_t nosaic_get_vlan_member_attribute(
             break;
         case SAI_VLAN_MEMBER_ATTR_VLAN_TAGGING_MODE: {
             bcm_pbmp_t pbmp, ubmp;
-            int rv = bcm_vlan_port_get(g_nosaic_switch.bcm_unit, vid, &pbmp, &ubmp);
+            int rv;
+            if (NOSAIC_EP_IS_LAG(port)) {
+                int u = nosaic_lag_vlan_untagged(port, vid);
+                if (u < 0) {
+                    return SAI_STATUS_INVALID_OBJECT_ID;
+                }
+                attr_list[i].value.s32 = u ? SAI_VLAN_TAGGING_MODE_UNTAGGED
+                                           : SAI_VLAN_TAGGING_MODE_TAGGED;
+                break;
+            }
+            rv = bcm_vlan_port_get(g_nosaic_switch.bcm_unit, vid, &pbmp, &ubmp);
             if (BCM_FAILURE(rv)) {
                 return nosaic_bcm_rv_to_sai(rv);
             }
@@ -275,6 +309,17 @@ static sai_status_t nosaic_create_vlan_member(
         return SAI_STATUS_MANDATORY_ATTRIBUTE_MISSING;
     }
 
+    if (NOSAIC_EP_IS_LAG(port)) {
+        /* A LAG bridge port: every member, now and as they join. */
+        rv = nosaic_lag_vlan_add(port, vid, mode == SAI_VLAN_TAGGING_MODE_UNTAGGED);
+        if (BCM_FAILURE(rv)) {
+            return nosaic_bcm_rv_to_sai(rv);
+        }
+        *vlan_member_id = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_VLAN_MEMBER, 0,
+                                           NOSAIC_VLAN_MEMBER_HANDLE(vid, port));
+        return SAI_STATUS_SUCCESS;
+    }
+
     BCM_PBMP_CLEAR(pbmp);
     BCM_PBMP_CLEAR(ubmp);
     BCM_PBMP_PORT_ADD(pbmp, port);
@@ -305,6 +350,9 @@ static sai_status_t nosaic_remove_vlan_member(
     }
     vid = NOSAIC_VLAN_MEMBER_VID(NOSAIC_OID_HANDLE(vlan_member_id));
     port = NOSAIC_VLAN_MEMBER_PORT(NOSAIC_OID_HANDLE(vlan_member_id));
+    if (NOSAIC_EP_IS_LAG(port)) {
+        return nosaic_bcm_rv_to_sai(nosaic_lag_vlan_remove(port, vid));
+    }
 
     BCM_PBMP_CLEAR(pbmp);
     BCM_PBMP_PORT_ADD(pbmp, port);

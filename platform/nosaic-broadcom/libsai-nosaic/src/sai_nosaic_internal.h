@@ -226,7 +226,32 @@ void nosaic_port_led_update(int unit, bcm_port_t p);
  * this bcm port have a SAI bridge port? sai_fdb.c: start reporting learned
  * and aged MACs to fdb_event_cb (called once, after attach). */
 int nosaic_vlan_is_sai(bcm_vlan_t vid);
-int nosaic_bridge_port_exists(bcm_port_t port);
+int nosaic_bridge_port_exists(int ep);
 void nosaic_fdb_events_start(int unit);
+
+/* sai_lag.c. Where the library would hold a bcm port for a bridge port, a
+ * VLAN member or a routed interface, it holds an "endpoint": a bcm port
+ * number, or NOSAIC_EP_LAG_BIT | LAG index. Port numbers stay below it. */
+#define NOSAIC_MAX_LAG            32
+#define NOSAIC_EP_LAG_BIT         0x8000
+#define NOSAIC_EP_IS_LAG(ep)      (((ep) & NOSAIC_EP_LAG_BIT) != 0)
+#define NOSAIC_EP_LAG_IDX(ep)     ((int)((ep) & 0x7FFF))
+extern sai_lag_api_t nosaic_lag_api;
+int nosaic_lag_ep_from_oid(sai_object_id_t lag_oid);   /* -1: not a LAG */
+sai_object_id_t nosaic_lag_oid(int ep);
+int nosaic_lag_tid(int ep, bcm_trunk_t *tid);          /* 0, or -1 */
+int nosaic_lag_ep_from_tid(bcm_trunk_t tid);           /* -1: unknown */
+bcm_gport_t nosaic_lag_gport(int ep);                  /* trunk gport */
+int nosaic_lag_port_is_member(bcm_port_t port);
+/* VLAN membership of a LAG bridge port (sai_vlan.c): recorded and applied
+ * to every member, now and as members join. untagged() is -1 if not a
+ * member, else 0/1. */
+int nosaic_lag_vlan_add(int ep, bcm_vlan_t vid, int untagged);
+int nosaic_lag_vlan_remove(int ep, bcm_vlan_t vid);
+int nosaic_lag_vlan_untagged(int ep, bcm_vlan_t vid);
+/* Routed LAG (sai_router_interface.c): vid becomes each member's untagged
+ * VLAN and PVID. */
+int nosaic_lag_rif_attach(int ep, bcm_vlan_t vid);
+void nosaic_lag_rif_detach(int ep);
 
 #endif /* NOSAIC_SAI_INTERNAL_H */

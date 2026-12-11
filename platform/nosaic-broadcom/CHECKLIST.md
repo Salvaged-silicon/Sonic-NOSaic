@@ -997,8 +997,40 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Known gaps: VLAN neighbours take their egress port from the L2 table
      once, at neighbour create, so a MAC move leaves the neighbour pointing
      at the old port. Static FDB entries from CONFIG_DB are untested.
-6. ⬜ LAG: SAI_API_LAG in libsai-nosaic (`bcm_trunk_*`), then teamd/teamsyncd
-   (PortChannel) through SONiC.
+6. 🔶 LAG. **PortChannels work through SONiC on hardware, 2026-12-11, with
+   one member; a multi-link LACP bundle against a real partner is not tested
+   yet.**
+   - `libsai-nosaic/src/sai_lag.c`: SAI_API_LAG as OpenBCM trunks. A LAG
+     records its VLANs, PVID and routed VLAN and applies them to each member
+     as it joins (and removes them as it leaves); the trunk table holds the
+     members with egress enabled. `dlf_index`/`mc_index`/`ipmc_index` are
+     -1 and members flood-block each other, both from nosaic-switch's
+     `lag.c`. Bridge ports, VLAN members, FDB entries/events/flush, router
+     interfaces (VLAN 3968 + LAG index) and neighbors (trunk gport egress)
+     accept a LAG where they took a port.
+   - The board kernel has no team driver: `kernel-modules/team` builds
+     `team.ko` and the mode modules out of tree against it.
+     `tools/sonic-userspace/build-lag.sh` packs those with teamd/teamdctl
+     (libteam 1.31 plus SONiC's `src/libteam` patches, which teammgrd's
+     `-L`/`-r`/`-w` need), teammgrd and teamsyncd.
+   - Tested with PortChannel1 = Ethernet26 (to the 7050TX's et27), teamd
+     LACP `fallback` because the far end runs no LACP:
+     - teamd selected the member, teamsyncd wrote LAG_TABLE and
+       LAG_MEMBER_TABLE, and orchagent created the LAG, the member and a
+       router interface on the LAG (`.130/29`, CONFIG_DB at runtime).
+     - Ping to the 7050TX over PortChannel1: 3/3.
+     - Transit, NOSaic 3172TQ -> Ethernet48 -> SONiC -> PortChannel1 ->
+       7050TX: 200/200, forwarded by the ASIC. The CPU queue counters
+       didn't move, and the kernel's PortChannel1 tx count didn't either.
+       Far-end routes were runtime only and removed afterwards.
+     - Routed to bridged (VLAN 200 tagged member, a LAG bridge port) and
+       full teardown: the LAG, its member and VLAN member left ASIC_DB,
+       with no SAI errors, and every daemon kept running.
+   - Not done: a two-member LACP bundle with a real partner. The NOSaic
+     3172TQ (Ethernet48/52 ↔ its eth1_49/eth1_50) is the natural partner,
+     but needs LAG config on that box. Also not done: INGRESS_DISABLE
+     (recorded only), LAG hash fields, and moving a member's traffic off
+     on link-down before teamd notices.
 7. ⬜ Reboot-durable image: stage the SONiC payload on bootflash and set
    it up at boot, so a power cycle doesn't lose the stack (see the
    32 MiB loader ceiling note in item 1).

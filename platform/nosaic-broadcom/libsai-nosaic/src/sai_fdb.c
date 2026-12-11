@@ -25,6 +25,34 @@
 #include <string.h>
 #include <stdio.h>
 
+/* An L2 entry's destination from a bridge port endpoint: a port, or a
+ * LAG's trunk. Returns 0, or -1 for a LAG that doesn't exist. */
+static int nosaic_fdb_dest_set(bcm_l2_addr_t *l2, int ep)
+{
+    if (NOSAIC_EP_IS_LAG(ep)) {
+        bcm_trunk_t tid;
+        if (nosaic_lag_tid(ep, &tid) != 0) {
+            return -1;
+        }
+        l2->flags |= BCM_L2_TRUNK_MEMBER;
+        l2->tgid = tid;
+        l2->port = 0;
+    } else {
+        l2->port = ep;
+    }
+    return 0;
+}
+
+/* And back: the bridge port endpoint an L2 entry points at, or -1. */
+static int nosaic_fdb_dest_ep(const bcm_l2_addr_t *l2)
+{
+    if (l2->flags & BCM_L2_TRUNK_MEMBER) {
+        return nosaic_lag_ep_from_tid(l2->tgid);
+    }
+    return l2->port;
+}
+
+
 static sai_status_t nosaic_fdb_key_decode(
         const sai_fdb_entry_t *fdb_entry,
         bcm_mac_t *mac,
@@ -86,7 +114,9 @@ static sai_status_t nosaic_create_fdb_entry(
     }
 
     bcm_l2_addr_t_init(&l2addr, mac, vid);
-    l2addr.port = port;
+    if (nosaic_fdb_dest_set(&l2addr, port) != 0) {
+        return SAI_STATUS_INVALID_PARAMETER;
+    }
     if (type == SAI_FDB_ENTRY_TYPE_STATIC) {
         l2addr.flags |= BCM_L2_STATIC;
     }
@@ -133,7 +163,9 @@ static sai_status_t nosaic_set_fdb_entry_attribute(
         return SAI_STATUS_INVALID_ATTR_VALUE_0;
     }
     bcm_l2_addr_t_init(&l2addr, mac, vid);
-    l2addr.port = (bcm_port_t)NOSAIC_OID_HANDLE(attr->value.oid);
+    if (nosaic_fdb_dest_set(&l2addr, (int)NOSAIC_OID_HANDLE(attr->value.oid)) != 0) {
+        return SAI_STATUS_INVALID_ATTR_VALUE_0;
+    }
     l2addr.flags |= BCM_L2_STATIC;
     rv = bcm_l2_addr_add(g_nosaic_switch.bcm_unit, &l2addr);
     return nosaic_bcm_rv_to_sai(rv);
@@ -165,8 +197,8 @@ static sai_status_t nosaic_get_fdb_entry_attribute(
                 ? SAI_FDB_ENTRY_TYPE_STATIC : SAI_FDB_ENTRY_TYPE_DYNAMIC;
             break;
         case SAI_FDB_ENTRY_ATTR_BRIDGE_PORT_ID:
-            attr_list[i].value.oid =
-                NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_BRIDGE_PORT, 0, l2addr.port);
+            attr_list[i].value.oid = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_BRIDGE_PORT, 0,
+                                                     nosaic_fdb_dest_ep(&l2addr));
             break;
         default:
             return SAI_STATUS_NOT_IMPLEMENTED;
@@ -183,11 +215,12 @@ static sai_status_t nosaic_get_fdb_entry_attribute(
  * becomes a SAI FDB event, so FDB_TABLE in STATE_DB (and `show mac`) follow
  * the hardware.
  *
- * Reported only for dynamic entries on a front-panel port that has a SAI
- * bridge port, in a VLAN created through the SAI VLAN API. The routed ports'
- * internal VLANs (4000+port, sai_router_interface.c) learn MACs too, and
- * orchagent has no VLAN object for them. Static entries are ones orchagent
- * created itself. Trunk (LAG) entries are skipped until SAI_API_LAG exists.
+ * Reported only for dynamic entries on a front-panel port or LAG that has a
+ * SAI bridge port, in a VLAN created through the SAI VLAN API. The routed
+ * ports' internal VLANs (4000+port, sai_router_interface.c) learn MACs too,
+ * and orchagent has no VLAN object for them. Static entries are ones
+ * orchagent created itself. A MAC learned on a LAG member is learned on the
+ * trunk (BCM_L2_TRUNK_MEMBER, tgid) and reported on the LAG's bridge port.
  *
  * Runs in the SDK's L2 thread; the notification only queues, as the linkscan
  * callback's does. */
@@ -196,6 +229,7 @@ static void nosaic_fdb_l2_cb(int unit, bcm_l2_addr_t *l2, int op, void *ud)
     sai_fdb_event_notification_fn cb = g_nosaic_switch.fdb_event_cb;
     sai_fdb_event_notification_data_t ev;
     sai_attribute_t attrs[3];
+    int ep;
 
     (void)ud;
     if (cb == NULL || l2 == NULL) {
@@ -204,11 +238,14 @@ static void nosaic_fdb_l2_cb(int unit, bcm_l2_addr_t *l2, int op, void *ud)
     if (op != BCM_L2_CALLBACK_ADD && op != BCM_L2_CALLBACK_DELETE) {
         return;
     }
-    if (l2->flags & (BCM_L2_STATIC | BCM_L2_TRUNK_MEMBER | BCM_L2_L3LOOKUP)) {
+    if (l2->flags & (BCM_L2_STATIC | BCM_L2_L3LOOKUP)) {
         return;
     }
-    if (!BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, l2->port) ||
-        !nosaic_bridge_port_exists(l2->port) || !nosaic_vlan_is_sai(l2->vid)) {
+    ep = nosaic_fdb_dest_ep(l2);
+    if (ep < 0 ||
+        (!NOSAIC_EP_IS_LAG(ep) &&
+         !BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, l2->port)) ||
+        !nosaic_bridge_port_exists(ep) || !nosaic_vlan_is_sai(l2->vid)) {
         return;
     }
 
@@ -221,7 +258,7 @@ static void nosaic_fdb_l2_cb(int unit, bcm_l2_addr_t *l2, int op, void *ud)
     attrs[0].id = SAI_FDB_ENTRY_ATTR_TYPE;
     attrs[0].value.s32 = SAI_FDB_ENTRY_TYPE_DYNAMIC;
     attrs[1].id = SAI_FDB_ENTRY_ATTR_BRIDGE_PORT_ID;
-    attrs[1].value.oid = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_BRIDGE_PORT, 0, l2->port);
+    attrs[1].value.oid = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_BRIDGE_PORT, 0, ep);
     attrs[2].id = SAI_FDB_ENTRY_ATTR_PACKET_ACTION;
     attrs[2].value.s32 = SAI_PACKET_ACTION_FORWARD;
     ev.attr_count = 3;
@@ -292,17 +329,34 @@ static sai_status_t nosaic_flush_fdb_entries(
         }
     }
 
-    if (have_port && have_vid) {
+    if (have_port && NOSAIC_EP_IS_LAG(port)) {
+        bcm_trunk_t tid;
+        if (nosaic_lag_tid(port, &tid) != 0) {
+            return SAI_STATUS_INVALID_PARAMETER;
+        }
+        rv = have_vid ? bcm_l2_addr_delete_by_vlan_trunk(unit, vid, tid, flags)
+                      : bcm_l2_addr_delete_by_trunk(unit, tid, flags);
+    } else if (have_port && have_vid) {
         rv = bcm_l2_addr_delete_by_vlan_port(unit, vid, 0, port, flags);
     } else if (have_port) {
         rv = bcm_l2_addr_delete_by_port(unit, 0, port, flags);
     } else if (have_vid) {
         rv = bcm_l2_addr_delete_by_vlan(unit, vid, flags);
     } else {
+        int k;
         BCM_PBMP_ITER(g_nosaic_switch.front_panel_ports, p) {
             int r = bcm_l2_addr_delete_by_port(unit, 0, p, flags);
             if (BCM_FAILURE(r) && r != BCM_E_NOT_FOUND) {
                 rv = r;
+            }
+        }
+        for (k = 0; k < NOSAIC_MAX_LAG; k++) {
+            bcm_trunk_t tid;
+            if (nosaic_lag_tid(NOSAIC_EP_LAG_BIT | k, &tid) == 0) {
+                int r = bcm_l2_addr_delete_by_trunk(unit, tid, flags);
+                if (BCM_FAILURE(r) && r != BCM_E_NOT_FOUND) {
+                    rv = r;
+                }
             }
         }
     }

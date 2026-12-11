@@ -96,6 +96,9 @@ sai_status_t sai_api_query(
     case SAI_API_STP:
         *api_method_table = &nosaic_stp_api;
         return SAI_STATUS_SUCCESS;
+    case SAI_API_LAG:
+        *api_method_table = &nosaic_lag_api;
+        return SAI_STATUS_SUCCESS;
     case SAI_API_POLICER:
         *api_method_table = &nosaic_policer_api;
         return SAI_STATUS_SUCCESS;

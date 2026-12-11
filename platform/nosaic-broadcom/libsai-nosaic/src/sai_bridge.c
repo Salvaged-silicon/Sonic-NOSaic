@@ -15,10 +15,11 @@
  * has implicitly (SAI_SWITCH_ATTR_DEFAULT_1Q_BRIDGE_ID, wired up in
  * sai_switch.c). create_bridge rejects any attempt to make another one.
  *
- * Bridge port object id handle: the real bcm port number, same value
- * sai_port.c's SAI_OBJECT_TYPE_PORT oid carries in its own handle field
- * -- a 1:1 wrapper, not a separate allocation, so sai_vlan.c/sai_fdb.c
- * can recover the port directly with no lookup table.
+ * Bridge port object id handle: the endpoint (sai_nosaic_internal.h) --
+ * the real bcm port number, same value sai_port.c's SAI_OBJECT_TYPE_PORT
+ * oid carries in its own handle field, or NOSAIC_EP_LAG_BIT | index for a
+ * LAG's bridge port (PORT_ID a SAI_OBJECT_TYPE_LAG). A 1:1 wrapper, not a
+ * separate allocation, so sai_vlan.c/sai_fdb.c recover it with no lookup.
  */
 #include "sai_nosaic_internal.h"
 
@@ -110,12 +111,23 @@ static sai_status_t nosaic_get_bridge_attribute(
  * down (2026-12-11). The bridge port is removed right after, taking the
  * port out of every VLAN, so nothing in hardware is needed in between. */
 #define NOSAIC_BP_MAX_PORT 256
-static unsigned char g_bp_admin[NOSAIC_BP_MAX_PORT];
-static unsigned char g_bp_exists[NOSAIC_BP_MAX_PORT];
+static unsigned char g_bp_admin[NOSAIC_BP_MAX_PORT + NOSAIC_MAX_LAG];
+static unsigned char g_bp_exists[NOSAIC_BP_MAX_PORT + NOSAIC_MAX_LAG];
 
-int nosaic_bridge_port_exists(bcm_port_t port)
+/* Slot in the tables above for an endpoint, or -1. */
+static int bp_slot(int ep)
 {
-    return port >= 0 && port < NOSAIC_BP_MAX_PORT && g_bp_exists[port];
+    if (NOSAIC_EP_IS_LAG(ep)) {
+        int idx = NOSAIC_EP_LAG_IDX(ep);
+        return idx < NOSAIC_MAX_LAG ? NOSAIC_BP_MAX_PORT + idx : -1;
+    }
+    return (ep >= 0 && ep < NOSAIC_BP_MAX_PORT) ? ep : -1;
+}
+
+int nosaic_bridge_port_exists(int ep)
+{
+    int s = bp_slot(ep);
+    return s >= 0 && g_bp_exists[s];
 }
 
 static sai_status_t nosaic_create_bridge_port(
@@ -141,10 +153,16 @@ static sai_status_t nosaic_create_bridge_port(
             have_type = 1;
             break;
         case SAI_BRIDGE_PORT_ATTR_PORT_ID:
-            if (NOSAIC_OID_TYPE(attr_list[i].value.oid) != SAI_OBJECT_TYPE_PORT) {
+            if (NOSAIC_OID_TYPE(attr_list[i].value.oid) == SAI_OBJECT_TYPE_LAG) {
+                port = nosaic_lag_ep_from_oid(attr_list[i].value.oid);
+                if (port < 0) {
+                    return SAI_STATUS_INVALID_ATTR_VALUE_0 + i;
+                }
+            } else if (NOSAIC_OID_TYPE(attr_list[i].value.oid) == SAI_OBJECT_TYPE_PORT) {
+                port = (bcm_port_t)NOSAIC_OID_HANDLE(attr_list[i].value.oid);
+            } else {
                 return SAI_STATUS_INVALID_ATTR_VALUE_0 + i;
             }
-            port = (bcm_port_t)NOSAIC_OID_HANDLE(attr_list[i].value.oid);
             have_port = 1;
             break;
         case SAI_BRIDGE_PORT_ATTR_ADMIN_STATE:
@@ -161,13 +179,14 @@ static sai_status_t nosaic_create_bridge_port(
     if (!have_port) {
         return SAI_STATUS_MANDATORY_ATTRIBUTE_MISSING;
     }
-    if (!BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, port)) {
+    if (!NOSAIC_EP_IS_LAG(port) &&
+        !BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, port)) {
         return SAI_STATUS_INVALID_ATTR_VALUE_0;
     }
 
-    if (port >= 0 && port < NOSAIC_BP_MAX_PORT) {
-        g_bp_admin[port] = (unsigned char)admin;
-        g_bp_exists[port] = 1;
+    if (bp_slot(port) >= 0) {
+        g_bp_admin[bp_slot(port)] = (unsigned char)admin;
+        g_bp_exists[bp_slot(port)] = 1;
     }
     *bridge_port_id = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_BRIDGE_PORT, 0, port);
     return SAI_STATUS_SUCCESS;
@@ -182,10 +201,10 @@ static sai_status_t nosaic_remove_bridge_port(
     /* Otherwise a 1:1 wrapper around the real port, nothing to release
      * (see file header). */
     {
-        bcm_port_t port = (bcm_port_t)NOSAIC_OID_HANDLE(bridge_port_id);
-        if (port >= 0 && port < NOSAIC_BP_MAX_PORT) {
-            g_bp_exists[port] = 0;
-            g_bp_admin[port] = 0;
+        int s = bp_slot((int)NOSAIC_OID_HANDLE(bridge_port_id));
+        if (s >= 0) {
+            g_bp_exists[s] = 0;
+            g_bp_admin[s] = 0;
         }
     }
     return SAI_STATUS_SUCCESS;
@@ -203,10 +222,10 @@ static sai_status_t nosaic_set_bridge_port_attribute(
 
     switch (attr->id) {
     case SAI_BRIDGE_PORT_ATTR_ADMIN_STATE:
-        if (port < 0 || port >= NOSAIC_BP_MAX_PORT) {
+        if (bp_slot(port) < 0) {
             return SAI_STATUS_INVALID_OBJECT_ID;
         }
-        g_bp_admin[port] = attr->value.booldata ? 1 : 0;
+        g_bp_admin[bp_slot(port)] = attr->value.booldata ? 1 : 0;
         return SAI_STATUS_SUCCESS;
     default:
         return SAI_STATUS_NOT_IMPLEMENTED;
@@ -231,8 +250,9 @@ static sai_status_t nosaic_get_bridge_port_attribute(
             attr_list[i].value.s32 = SAI_BRIDGE_PORT_TYPE_PORT;
             break;
         case SAI_BRIDGE_PORT_ATTR_PORT_ID:
-            attr_list[i].value.oid =
-                NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, port);
+            attr_list[i].value.oid = NOSAIC_EP_IS_LAG(port)
+                ? nosaic_lag_oid(port)
+                : NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, port);
             break;
         case SAI_BRIDGE_PORT_ATTR_BRIDGE_ID:
             attr_list[i].value.oid =
@@ -240,7 +260,7 @@ static sai_status_t nosaic_get_bridge_port_attribute(
             break;
         case SAI_BRIDGE_PORT_ATTR_ADMIN_STATE:
             attr_list[i].value.booldata =
-                (port >= 0 && port < NOSAIC_BP_MAX_PORT && g_bp_admin[port]);
+                (bp_slot(port) >= 0 && g_bp_admin[bp_slot(port)]);
             break;
         default:
             return SAI_STATUS_NOT_IMPLEMENTED;

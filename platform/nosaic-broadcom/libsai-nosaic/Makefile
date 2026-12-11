@@ -72,7 +72,7 @@ BDE_SOURCES := \
   $(SDK)/systems/linux/kernel/user/shared/bcm-knet-kcom.c \
   $(SDK)/make/version.c
 
-OUR_SOURCES := src/sai_entry.c src/sai_switch.c src/sai_port.c src/sai_vlan.c src/sai_fdb.c src/sai_bridge.c src/sai_virtual_router.c src/sai_router_interface.c src/sai_neighbor.c src/sai_next_hop.c src/sai_next_hop_group.c src/sai_route.c src/sai_hostif.c src/sai_stp.c src/sai_policer.c src/bde_init.c
+OUR_SOURCES := src/sai_entry.c src/sai_switch.c src/sai_port.c src/sai_vlan.c src/sai_fdb.c src/sai_bridge.c src/sai_virtual_router.c src/sai_router_interface.c src/sai_neighbor.c src/sai_next_hop.c src/sai_next_hop_group.c src/sai_route.c src/sai_hostif.c src/sai_stp.c src/sai_policer.c src/sai_lag.c src/bde_init.c
 
 BDE_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(notdir $(BDE_SOURCES)))
 OUR_OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(OUR_SOURCES))
