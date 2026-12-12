@@ -260,6 +260,27 @@ static void phybus_poll(void)
 {
     int n, reads = 0;
 
+    /* A link that has gone away un-matches its port, because the speed can
+     * differ next time it comes back. Decided HERE, from linkscan's software
+     * state, and not from the link-change callback as it first was: setting
+     * the MAC interface makes the SDK report the port down for a moment, so
+     * a callback-driven un-match re-applied the interface on every relink
+     * and the port flapped for ever (ports 3/17/31/47, about every 15 s, on
+     * the first 7050TX-64 boot). NOSaic's phy.c does exactly this. */
+    for (n = 1; n <= PHYBUS_MAX_PORT; n++) {
+        int link = 0;
+
+        if (!phybus_copper[n] || !phybus_matched[n]) {
+            continue;
+        }
+        if (bcm_port_link_status_get(phybus_unit, n, &link) != BCM_E_NONE ||
+            !link) {
+            phybus_matched[n] = 0;
+            nosaic_port_led_update(phybus_unit, n);
+            nosaic_port_oper_notify(n, 0);
+        }
+    }
+
     for (n = 0; n < PHYBUS_MAX_PORT && reads < PHYBUS_READS_PER_PASS; n++) {
         int port = 1 + ((phybus_rr + n) % PHYBUS_MAX_PORT);
         int link = 0, speed = 0;
@@ -296,8 +317,11 @@ static void phybus_poll(void)
                want == BCM_PORT_IF_SGMII ? "SGMII" : "XFI",
                have == want ? " (re-applied)" : "");
         fflush(stdout);
-        /* The LED follows a real link; this is when it became one. */
+        /* The LED and orchagent follow a real link; this is when it became
+         * one. A real speed arriving raises no link event of its own (the
+         * port was already "up" at 0M), so nobody else would tell them. */
         nosaic_port_led_update(phybus_unit, port);
+        nosaic_port_oper_notify(port, 1);
     }
 }
 
@@ -313,13 +337,20 @@ static void *phybus_poll_main(void *arg)
     return NULL;
 }
 
+int nosaic_phybus_link_real(bcm_port_t p)
+{
+    if (!phybus_installed || p < 1 || p > PHYBUS_MAX_PORT || !phybus_copper[p]) {
+        return -1;
+    }
+    return phybus_matched[p] ? 1 : 0;
+}
+
 void nosaic_phybus_link_changed(bcm_port_t p, int up)
 {
-    /* A link that went away un-matches its port: the speed can differ next
-     * time it comes back. */
-    if (!up && p >= 1 && p <= PHYBUS_MAX_PORT) {
-        phybus_matched[p] = 0;
-    }
+    /* Deliberately nothing: see the sweep at the top of phybus_poll. A
+     * down event here is also what bcm_port_interface_set itself raises. */
+    (void)p;
+    (void)up;
 }
 
 int nosaic_phybus_bind(int unit)

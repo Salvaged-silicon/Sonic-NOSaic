@@ -639,6 +639,15 @@ static sai_status_t nosaic_get_port_attribute(
             if (BCM_FAILURE(rv)) {
                 return nosaic_bcm_rv_to_sai(rv);
             }
+            {
+                /* Copper on the board controller's PHY bus: link with a
+                 * real speed, not the SDK's link (see phybus.c). */
+                int real = nosaic_phybus_link_real(p);
+                if (real >= 0) {
+                    ival = real ? BCM_PORT_LINK_STATUS_UP
+                                : BCM_PORT_LINK_STATUS_DOWN;
+                }
+            }
             attr_list[i].value.s32 =
                 (ival == BCM_PORT_LINK_STATUS_UP) ? SAI_PORT_OPER_STATUS_UP
                                                    : SAI_PORT_OPER_STATUS_DOWN;

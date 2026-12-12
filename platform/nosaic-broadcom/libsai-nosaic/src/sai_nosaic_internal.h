@@ -232,6 +232,13 @@ int nosaic_phybus_install(int unit);
 int nosaic_phybus_bind(int unit);
 void nosaic_phybus_link_changed(bcm_port_t p, int up);
 int nosaic_phybus_port(int unit, bcm_port_t p);
+/* Copper ports on the PHY bus: link means link AND a negotiated speed
+ * (every one reports "Link Up with Speed 0M" otherwise). Returns -1 for a
+ * port that isn't on the bus, whose SDK link status stands as it is. */
+int nosaic_phybus_link_real(bcm_port_t p);
+/* sai_switch.c: tell orchagent a port's oper state (no-op until it has
+ * registered for port events). */
+void nosaic_port_oper_notify(bcm_port_t p, int up);
 
 /* sai_vlan.c: was vid created through the SAI VLAN API? sai_bridge.c: does
  * this bcm port have a SAI bridge port? sai_fdb.c: start reporting learned
