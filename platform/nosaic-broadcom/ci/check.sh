@@ -30,9 +30,12 @@ echo "shell syntax: ${#sh_files[@]} sh, ${#bash_files[@]} bash"
 # scripts predate this check and target busybox, where some warnings
 # don't apply).
 if command -v shellcheck >/dev/null; then
-    shellcheck -S error "${sh_files[@]}" "${bash_files[@]}" || bad "shellcheck found errors"
     n=$(shellcheck -S warning -f gcc "${sh_files[@]}" "${bash_files[@]}" | wc -l)
-    echo "shellcheck: no errors; $n warnings (not enforced)"
+    if shellcheck -S error "${sh_files[@]}" "${bash_files[@]}"; then
+        echo "shellcheck: no errors; $n warnings (not enforced)"
+    else
+        bad "shellcheck found errors"
+    fi
 else
     echo "shellcheck: not installed, skipped"
 fi
