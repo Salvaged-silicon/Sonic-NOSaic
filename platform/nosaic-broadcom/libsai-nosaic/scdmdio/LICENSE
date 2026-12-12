@@ -1,0 +1,7 @@
+The files in this directory (scdmdio.c, scdmdio.h) are licensed under the
+GNU General Public License, version 2 only.
+See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+The rest of libsai-nosaic is licensed under Apache-2.0; see NOTICE in
+platform/nosaic-broadcom. See README.md in this directory for why these two
+files differ.

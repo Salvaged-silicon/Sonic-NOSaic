@@ -28,10 +28,24 @@ Third-party components this work builds on, under their own licenses:
   GNU General Public License, version 2, per their source headers.
   libsai-nosaic talks to them only through their device-file interfaces.
 
+- libsai-nosaic/scdmdio (scdmdio.c, scdmdio.h): GNU General Public License,
+  version 2 only. The Arista SCD's MDIO accelerator protocol, ported by
+  NOSaic from Arista's GPL-2.0 scd-mdio driver (aristanetworks/sonic) and
+  copied unchanged from NOSaic's datapath/scdmdio. It is linked into
+  libsai.so, so a built libsai.so carries these two files under GPL-2.0 as
+  well as the terms above; see libsai-nosaic/scdmdio/README.md, including
+  the kernel-driver alternative that would avoid linking it.
+  device/arista/x86_64-arista_7050tx_64-r0 is Apache-2.0 like the Cisco
+  directory above.
+
 - SONiC (sonic-buildimage, sonic-swss, sonic-sairedis, sonic-swss-common)
   and the SAI headers: Apache-2.0, per their own LICENSE files. Changes made
   for Sonic-NOSaic are recorded in each submodule's history.
 
-No Cisco software is included. The N3172TQ port map, lane wiring, retimer
+No Cisco or Arista software is included. The 7050TX-64's port map, lane
+polarity, transmit taps and repeater tuning are not shipped either: they are
+read off each switch by NOSaic's generators and combined by
+device/arista/x86_64-arista_7050tx_64-r0/mk-config.sh, as NOSaic does.
+The N3172TQ port map, lane wiring, retimer
 values and IDPROM field layout are hardware facts measured on the units
 themselves, for interoperability.

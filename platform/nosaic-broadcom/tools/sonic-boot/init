@@ -13,6 +13,13 @@
 #
 # Console: press Enter within 5 s of "SONIC-BOOT: autostart" to get a shell
 # without starting SONiC. A file bootflash:sonic/noautostart does the same.
+#
+# The board comes from the kernel command line, sonic_board=<id>, which the
+# boot image sets (build-swi.sh); without it this is the Nexus 3172TQ:
+#   n3172tq    NX-OS bootflash, /dev/sda3, ext4      (sonic-boot.nbi)
+#   a7050tx64  Aboot's flash, /dev/sda1, vfat        (sonic-boot.swi)
+# On the 7050TX the SONiC files live in flash:/sonic/, beside the EOS and
+# NOSaic images, and nothing outside that directory is written.
 B=/bin/busybox
 $B mount -t devtmpfs none /dev 2>/dev/null
 $B mkdir -p /dev/pts; $B mount -t devpts devpts /dev/pts   # ptys for sonic-start.sh
@@ -22,22 +29,33 @@ $B mkdir -p /tmp /mnt/bf /var/run/redis /var/log /usr/share/swss
 $B chmod 777 /var/run/redis
 echo "SONIC-BOOT: start"
 
-# bootflash. The eUSB disk takes a few seconds to enumerate. ext4, not ext3:
-# a power cycle leaves the journal dirty, and only the ext4 driver recovers
-# it on a read-only mount.
-$B mknod -m 660 /dev/sda3 b 8 3 2>/dev/null
+BOARD=n3172tq
+for a in $($B cat /proc/cmdline); do case $a in sonic_board=*) BOARD=${a#sonic_board=} ;; esac; done
+case $BOARD in
+    # Aboot's flash: the USB disk's only partition, FAT. Read-only like
+    # NX-OS's bootflash below.
+    a7050tx64) FLASH=/dev/sda1; FSTYPE=vfat; FMINOR=1 ;;
+    # bootflash. ext4, not ext3: a power cycle leaves the journal dirty, and
+    # only the ext4 driver recovers it on a read-only mount.
+    *)         FLASH=/dev/sda3; FSTYPE=ext4; FMINOR=3 ;;
+esac
+export BOARD
+echo "SONIC-BOOT: board $BOARD"
+
+# The USB/eUSB disk takes a few seconds to enumerate.
+$B mknod -m 660 $FLASH b 8 $FMINOR 2>/dev/null
 i=0
 while [ $i -lt 30 ]; do
-    $B mount -t ext4 -o ro /dev/sda3 /mnt/bf 2>/dev/null && break
+    $B mount -t $FSTYPE -o ro $FLASH /mnt/bf 2>/dev/null && break
     i=$((i + 1)); $B sleep 1
 done
 D=/mnt/bf/sonic
 if [ ! -f $D/site.env ]; then
-    echo "SONIC-BOOT: no bootflash:sonic/site.env (mount tries: $i); shell only"
+    echo "SONIC-BOOT: no $FLASH:sonic/site.env (mount tries: $i); shell only"
     exec $B sh
 fi
 . $D/site.env
-echo "SONIC-BOOT: bootflash mounted"
+echo "SONIC-BOOT: flash mounted"
 
 # Management port.
 if [ -n "$MGMT_IP" ]; then
@@ -70,6 +88,14 @@ for f in /opt/lib*.so.*; do
     done
 done
 echo "SONIC-BOOT: payloads unpacked"
+
+# The board's own hardware first, where it has any to set up before the
+# switch chip can be reached: on the 7050TX the board controller holds the
+# chip (and the 40G repeater) in reset from power-on, so the BDE would find
+# nothing to probe. See ../sonic-userspace/a7050tx64-early.sh.
+if [ -f $D/$BOARD-early.sh ]; then
+    $B sh $D/$BOARD-early.sh
+fi
 
 $B mknod -m 666 /dev/linux-kernel-bde c 127 0 2>/dev/null
 $B mknod -m 666 /dev/linux-user-bde c 126 0 2>/dev/null

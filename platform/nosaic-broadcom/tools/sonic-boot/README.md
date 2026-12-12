@@ -76,3 +76,61 @@ during POST and type `boot bootflash:/sonic-boot.nbi`.
 - **Back to NX-OS:** `boot-menu.sh nxos` from SONiC's shell, or at the
   loader (Ctrl-L during POST) `boot bootflash:/n3100-compact.7.0.3.I7.9.bin`.
   NX-OS rewrites the menu itself whenever it saves its configuration.
+
+## Arista 7050TX-64 (Aboot)
+
+The same `init`, booted by Aboot from a SWI instead of by the NX-OS loader
+from an NBI. `build-swi.sh` packs the same kernel (NOSaic builds one x86_64
+kernel for every board, so the modules in `kernel-modules/` load on both)
+and the same initrd, and adds `sonic_board=a7050tx64` to the kernel command
+line. `init` reads that: it mounts Aboot's flash (`/dev/sda1`, FAT, read
+only) instead of NX-OS's bootflash, and runs `flash:/sonic/a7050tx64-early.sh`
+before the BDE modules load (the board controller holds the switch chip in
+reset until then; see `../sonic-userspace/a7050tx64-early.sh`).
+
+Everything lives in `flash:/sonic/`, beside the EOS and NOSaic images.
+Nothing else on the flash changes, and `boot-config` is never written:
+booting SONiC is something done at the Aboot prompt.
+
+**Not yet run on the switch.**
+
+### Build and stage
+
+```sh
+# Once per switch: its wiring (see device/arista/x86_64-arista_7050tx_64-r0/README.md)
+device/arista/x86_64-arista_7050tx_64-r0/mk-config.sh <nosaic>/platform/arista-7050tx-64/config
+platform/nosaic-broadcom/tools/sonic-userspace/gen-port-cfg.sh <py-payload> a7050tx64
+# libsai with phybus.c
+make -C platform/nosaic-broadcom/libsai-nosaic
+# Everything for flash:/sonic/, in a local directory, with MD5SUMS
+platform/nosaic-broadcom/tools/lab/prep-a7050tx64.sh <out-dir>
+```
+
+`prep-a7050tx64.sh` needs `A7050TX64_MGMT_IP`, `A7050TX64_MGMT_GW`,
+`A7050TX64_MGMT_MAC` and `A7050TX64_SWITCH_MAC` in `../lab/lab.env`. The
+management MAC has to be stated: across Aboot's kexec, tg3 comes up as
+`00:10:18:00:00:00`. The directory is about 250 MB; the flash has about 1.3
+GB free beside the two EOS images and NOSaic.
+
+Copy the directory's contents to `/mnt/flash/sonic/` from whatever runs on
+the switch (NOSaic and EOS both mount the flash there), then check
+`md5sum -c MD5SUMS` in that directory.
+
+### Boot it
+
+At the Aboot prompt (Ctrl-C during `Press Control-C now to enter Aboot
+shell`):
+
+```
+Aboot# boot --testonly flash:/sonic/sonic-boot.swi   # stages, does not jump
+Aboot# boot flash:/sonic/sonic-boot.swi
+```
+
+### Getting out
+
+A power cycle, or `reboot`, returns to whatever `boot-config` names (NOSaic
+on the lab unit): nothing here changed it. The same autostart escapes work
+as on the 3172TQ: Enter within 5 s, or `flash:/sonic/noautostart`.
+
+Never run `recover` or `fullrecover` at the Aboot prompt: they wipe the
+switch to factory defaults, and nothing here needs undoing that way.

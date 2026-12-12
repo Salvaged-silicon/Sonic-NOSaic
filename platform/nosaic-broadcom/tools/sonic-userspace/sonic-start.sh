@@ -12,6 +12,14 @@
 B=busybox
 MAC=${SWITCH_MAC:?set SWITCH_MAC}
 MODE=${MODE:--z redis_sync}
+# create_switch runs bcm_init, and on the 7050TX-64 that includes loading
+# firmware into 48 copper PHYs over the board controller's MDIO: NOSaic
+# measured its datapath up 532 s after a cold power cut. orchagent's
+# create-switch timeout (-t) and the wait for APPLY VIEW are sized for that.
+case ${BOARD:-n3172tq} in
+  a7050tx64) CREATE_TIMEOUT=${CREATE_TIMEOUT:-1200}; ORCH_WAIT=${ORCH_WAIT:-1500} ;;
+  *)         CREATE_TIMEOUT=${CREATE_TIMEOUT:-400};  ORCH_WAIT=${ORCH_WAIT:-600} ;;
+esac
 cd /opt
 
 # wait_for <log> <pattern> <seconds>: 0 when it appears, 1 on a crash, 2 on timeout.
@@ -39,8 +47,8 @@ if ! wait_for /tmp/syncd.log "starting main loop" 300; then
 fi
 echo "SONIC-START: syncd up"
 
-run /tmp/orchagent.log ./orchagent -m "$MAC" $MODE -t 400 -I 0
-if ! wait_for /tmp/orchagent.log "switched ASIC to APPLY VIEW" 600; then
+run /tmp/orchagent.log ./orchagent -m "$MAC" $MODE -t $CREATE_TIMEOUT -I 0
+if ! wait_for /tmp/orchagent.log "switched ASIC to APPLY VIEW" $ORCH_WAIT; then
     echo "SONIC_START_FAILED: orchagent did not reach APPLY VIEW (/tmp/orchagent.log)"; exit 1
 fi
 echo "SONIC-START: orchagent up"

@@ -241,6 +241,55 @@ has their register/bit maps (see the cross-check below).**
     found). So the stderr redirect stays, now as `py-daemon` for all the
     Python daemons.
 
+## Phase 5b — Second TD2 board: Arista 7050TX-64
+🔶 **Built 2026-12-12, not yet run on the switch.** Same silicon family as
+the 3172TQ (BCM56855_A2 on the `BCM56850_A0` driver) and the same BCM84848
+copper PHYs, so libsai's object layer and the whole SONiC userland carry
+over unchanged. Everything board-specific is ported from NOSaic, which runs
+this board (`nosaic-switch/platform/arista-7050tx-64`). What was built:
+
+- **libsai, the copper PHY bus** (`libsai-nosaic/src/phybus.c`, from NOSaic's
+  `datapath/td2/phybus.c` and `phy.c`). The 48 BCM84848s are on the Arista
+  SCD's MDIO accelerators, not the chip's. With `scd_pci` in config.bcm,
+  libsai maps the SCD (`/dev/mem`, needs `iomem=relaxed`), installs
+  `phy_i2c_bus_func_hook_set` before `bcm_attach`, scans for the PHYs'
+  `0x600d`, binds their driver with `bcm_port_probe` after `bcm_init`, and
+  polls (4 PHY reads a second, NOSaic's budget) to set each linked port's
+  MAC interface to its negotiated speed (SGMII ≤ 2.5G, XFI above). A no-op
+  without `scd_pci`, so the 3172TQ is untouched.
+- **libsai, port types from config.bcm**, not port numbers: a cage is a
+  front-panel port whose `portmap_<p>` speed is 40; the BCM84328 handling
+  needs `phy_84328_<p>`; copper is `phy_84848_<p>` or `phy_bus_i2c_<p>`.
+  Same answers as before on the 3172TQ.
+- **The transfer protocol** (`libsai-nosaic/scdmdio/`) is NOSaic's,
+  byte-for-byte, and GPL-2.0 (ported from Arista's driver). NOTICE and its
+  README record that a built libsai.so now carries it.
+- **Device directory** `device/arista/x86_64-arista_7050tx_64-r0`. The
+  config.bcm, `port_config.ini` and `platform.json` are generated per switch
+  by `mk-config.sh` from NOSaic's board config and are gitignored, as NOSaic
+  treats this board's wiring (`ci/check.sh` enforces it). `sonic_platform`
+  reports temperatures and fan duty from NOSaic's cooling loop's log and PSU
+  presence from one SCD register, never touching the SMBus beside the loop.
+- **Boot**: `tools/sonic-boot/build-swi.sh` packs the same kernel and initrd
+  as the NBI into an Aboot SWI with `sonic_board=a7050tx64`; `init` mounts
+  Aboot's flash and runs `a7050tx64-early.sh` (NOSaic's CLI: release the
+  chip and repeater, program the repeater, enable cage TX, start the
+  cooling loop) before the BDE loads. `sonic-setup.sh`, `bgp-start.sh`,
+  `pmon-start.sh`, `gen-port-cfg.sh`, `build-device.sh` take the board, with
+  the 3172TQ as the default; its generated `cfg_db.txt` and device tarball
+  came out identical. `tools/lab/prep-a7050tx64.sh` assembles flash:/sonic/
+  locally (254 MB).
+
+Checked so far, off the switch: libsai builds with no new warnings and the
+smoke test passes; `mk-config.sh` gives 52 ports and 606 SDK properties;
+the SWI unpacks with every member stored; `check.sh` passes.
+
+Not yet: anything on the switch. It is the far end of the 3172TQ tests and
+runs NOSaic in the fabric, so a SONiC boot takes it out of both for the
+duration (a power cycle returns to NOSaic; `boot-config` is never written).
+Expect the first cold boot to spend most of 532 s (NOSaic's figure) loading
+PHY firmware inside create_switch; `sonic-start.sh` allows 1200 s here.
+
 ## Phase 6 — TD2+ track (Arista 7050SX2)
 🚧 Gated on Phase 2-5 landing solidly for TD2 first, per the original plan.
 Hardware is in hand (confirmed earlier), not touched since.
