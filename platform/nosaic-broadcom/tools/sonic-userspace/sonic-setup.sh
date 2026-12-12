@@ -10,8 +10,16 @@ else
   T=${TFTP:?set TFTP to the TFTP server (hwsonic.sh passes it from lab.env), or SRC to a local directory}
   get() { $B tftp -g -r "$1" -l "$2" $T; }
 fi
-$B killall fpmsyncd zebra staticd mgmtd portsyncd portmgrd intfmgrd vlanmgrd teammgrd teamsyncd neighsyncd coppmgrd orchagent syncd 2>/dev/null
-$B killall teamd 2>/dev/null; for t in /sys/class/net/PortChannel*; do [ -e "$t" ] && $B ip link del "${t##*/}"; done; $B sleep 3
+D="fpmsyncd zebra staticd mgmtd bgpd vtysh portsyncd portmgrd intfmgrd vlanmgrd teammgrd teamsyncd neighsyncd coppmgrd orchagent syncd"
+$B killall $D 2>/dev/null
+# bgpcfgd is python (busybox pkill -f can't see its argv) and ignores
+# SIGTERM; earlier restarts left one per run behind. Find it in /proc.
+for p in /proc/[0-9]*; do case "$($B tr '\0' ' ' < $p/cmdline 2>/dev/null)" in *bgpcfgd*) kill -9 ${p#/proc/} 2>/dev/null;; esac; done
+$B killall teamd 2>/dev/null; for t in /sys/class/net/PortChannel*; do [ -e "$t" ] && $B ip link del "${t##*/}"; done
+# zebra can take several seconds to exit; a survivor holds its pidfile and
+# the new zebra refuses to start. Wait, then force.
+i=0; while [ $i -lt 10 ] && $B pidof $D > /dev/null; do $B sleep 1; i=$((i+1)); done
+$B killall -9 $D 2>/dev/null; $B sleep 1
 cd /opt
 get "$1" /opt/libsai.so.gz && $B gunzip -f /opt/libsai.so.gz
 get "$2" /tmp/d.tgz && $B tar xzf /tmp/d.tgz -C /opt

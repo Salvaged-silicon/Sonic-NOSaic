@@ -79,8 +79,8 @@ actual caller, not just our own comment's claim about it.
 orchagent, SONiC's swss daemons, FRR (zebra/staticd/bgpd via fpmsyncd)
 and bgpcfgd all run on the N3172TQ. CONFIG_DB-driven L3 forwards in
 hardware (IPv4/IPv6, ECMP, eBGP), with CoPP. Details are in the dated
-updates under "Next up" item 3. Still open: async mode (`-z redis_async`),
-any L2/VLAN/LAG config through SONiC, and a reboot-durable image.
+updates under "Next up" item 3. Since done: async mode (`-z redis_async`,
+item 8), L2/VLAN/LAG through SONiC and a reboot-durable image (item 7).
 Original Phase 4 notes follow.
 
  `syncd` -- built unmodified from this repo's own
@@ -489,7 +489,7 @@ Hardware is in hand (confirmed earlier), not touched since.
      failing GET's key if this happens again). The old copy may simply
      have been stale.
    - Async mode remains unusable: syncd dies on `set_counter_group`, which
-     the image's Lua script doesn't know.
+     the image's Lua script doesn't know. (Fixed 2026-12-12, see item 8.)
 
    **Update 2026-12-11 — ports come up under SONiC on hardware.**
    With no portsyncd on the image, 54 APPL_DB `PORT_TABLE` entries were
@@ -1078,7 +1078,7 @@ Hardware is in hand (confirmed earlier), not touched since.
    - Also: `tools/nbi-build` didn't compile as committed (`nbi.go` and
      `main.go` both defined the builder); `nbi.go` is removed, and the
      rebuilt tool's output is byte-identical to the old binary's.
-8. 🔶 ACL, then QoS/buffer; async mode (`-z redis_async`) still to do. **Ingress ACLs
+8. ✅ ACL, then QoS/buffer, then async mode (`-z redis_async`). **Ingress ACLs
    work through SONiC on hardware, 2026-12-11.** `sai_acl.c` implements
    SAI_API_ACL on the ingress FP: tables (one FP group each, qualifier set
    from the table's FIELD_* attributes), entries, counters, L4 port ranges,
@@ -1175,6 +1175,35 @@ Hardware is in hand (confirmed earlier), not touched since.
          through sai_policer.c).
      - Debug: while `/tmp/nosaic_qdbg` lists bcm ports, every queue-0 poll
        logs all the MMU drop counters for them.
+
+   **Async mode works on hardware, 2026-12-12.** syncd and orchagent run
+   with `-z redis_async` (`MODE="-z redis_async"` for `sonic-start.sh`), and
+   the regression proof matches sync mode: 6/54 ports up, 8 IPv4 / 7 IPv6
+   routes in ASIC_DB, eBGP up, pings through Ethernet6/Ethernet16 pass,
+   port and queue flex counters fill (864-entry queue map), with no SAI
+   errors and no orchagent ERR lines.
+   - The cause of the old failure: in async mode sairedis pushes flex
+     counter commands (`set_counter_group`, `start_poll`, ...) through
+     `ASIC_STATE_KEY_VALUE_OP_QUEUE`, and swss-common's
+     `consumer_table_pops.lua` rejects any op it doesn't list. Sync mode
+     never sends them there. The script now lists `start_poll`,
+     `stop_poll`, `set_counter_group`, `del_counter_group` and
+     `counter_response` (`src/sonic-swss-common`).
+   - The payload's `/usr/share/swss` must hold swss-common's
+     `common/*.lua` (with that fix) *and* orchagent's `orchagent/*.lua`
+     (watermark, rates, PFC, drop monitor). The old payload had only the
+     first set, hence orchagent's "missing Lua" warnings.
+   - The default stays `-z redis_sync`: the bootflash `sai-payload.tar.gz`
+     still has the old Lua script, so a reboot would kill syncd in async
+     mode until that payload is restaged.
+   - Not async-specific, found on the way: repeated restarts without a
+     reboot piled up processes (one bgpcfgd per run, plus a zebra that
+     outlived its TERM, so the new zebra couldn't start and the console
+     hung in `vtysh`). `sonic-setup.sh` now also stops bgpd and vtysh,
+     kills every bgpcfgd found in `/proc`, waits up to 10 s, then
+     SIGKILLs survivors. Leftover CONFIG_DB `BUFFER_*` test entries also
+     hold ports in PortsOrch's pending set (no oper status, no
+     PortInitDone) until they're deleted.
 9. ⬜ **Platform reverse-engineering to-do** (neither NOSaic nor cisco-re
    has these maps; added 2026-12-11):
    - QSFP control lines: ModPrsL / ResetL / LPMode / ModSelL / IntL on
