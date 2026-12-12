@@ -1193,9 +1193,15 @@ Hardware is in hand (confirmed earlier), not touched since.
      `common/*.lua` (with that fix) *and* orchagent's `orchagent/*.lua`
      (watermark, rates, PFC, drop monitor). The old payload had only the
      first set, hence orchagent's "missing Lua" warnings.
-   - The default stays `-z redis_sync`: the bootflash `sai-payload.tar.gz`
-     still has the old Lua script, so a reboot would kill syncd in async
-     mode until that payload is restaged.
+   - The default stays `-z redis_sync` on purpose. In sync mode each SAI
+     create/set/remove waits for syncd's result, so orchagent sees a
+     libsai failure at the call that caused it. Async is faster but only
+     syncd logs failures. Sync is the better fit while libsai-nosaic is
+     still growing.
+   - Bootflash `sai-payload.tar.gz` was restaged with the full Lua set
+     (and `sonic-setup.sh` with the cleanup below), so either mode works
+     after a reboot. Verified by a reboot: SONiC came up from bootflash in
+     sync mode with all 29 scripts in place, and the proof matched.
    - Not async-specific, found on the way: repeated restarts without a
      reboot piled up processes (one bgpcfgd per run, plus a zebra that
      outlived its TERM, so the new zebra couldn't start and the console
