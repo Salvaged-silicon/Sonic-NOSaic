@@ -35,6 +35,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -256,8 +257,86 @@ static bcm_port_if_t phybus_want_interface(int speed)
  * event in between. The budget is NOSaic's: at most four PHY reads a
  * second, round robin; polling every port on a timer is what once killed
  * copper receive on this board. */
+/* Why a linked copper port was last passed over, logged once per change:
+ * a port the far end sees up but phybus never matches (7050TX-64 Et7,
+ * and Et17 on one boot) otherwise leaves no trace of which test failed. */
+static unsigned char phybus_skip_why[PHYBUS_MAX_PORT + 1];
+
+static void phybus_skip(int port, int why, int detail)
+{
+    static const char *const what[] = { "", "is disabled",
+        "has link at speed 0", "won't report its MAC interface" };
+
+    if (phybus_skip_why[port] == why) {
+        return;
+    }
+    phybus_skip_why[port] = (unsigned char)why;
+    printf("NOSAIC-DIAG: phybus: port %d %s (detail %d); not matched yet\n",
+           port, what[why], detail);
+    fflush(stdout);
+}
+
+/* On demand, for a copper port the far end sees up and this end doesn't:
+ * "echo 7 17 > /tmp/nosaic-phydump" makes the next poll log those PHYs'
+ * standard clause-45 status (reads only) -- whether autoneg is on and
+ * finished, what each side advertised, and where the link stops. */
+#define PHYBUS_C45(_dev, _reg) \
+    ((((uint32)(_dev) & 0x3f) << 16) | ((uint32)(_reg) & 0xffff))
+
+static void phybus_dump_requested(void)
+{
+    static const struct { int dev, reg; const char *name; } r[] = {
+        { 1, 0x0000, "pma-ctl" },  { 1, 0x0001, "pma-st" },
+        { 1, 0x0081, "10gt-st" },  { 3, 0x0001, "pcs-st" },
+        { 3, 0x0021, "pcs-10gt" }, { 7, 0x0000, "an-ctl" },
+        { 7, 0x0001, "an-st" },    { 7, 0x0010, "an-adv" },
+        { 7, 0x0013, "lp-base" },  { 7, 0x0020, "10gt-adv" },
+        { 7, 0x0021, "lp-10gt" },
+    };
+    char buf[256], *tok, *save = NULL;
+    FILE *f = fopen("/tmp/nosaic-phydump", "r");
+    size_t len;
+
+    if (f == NULL) {
+        return;
+    }
+    len = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    unlink("/tmp/nosaic-phydump");
+    buf[len] = 0;
+    for (tok = strtok_r(buf, " ,\n", &save); tok != NULL;
+         tok = strtok_r(NULL, " ,\n", &save)) {
+        int port = atoi(tok), i, link = -1, speed = -1, an = -1, en = -1;
+        char line[512];
+        int n;
+
+        if (port < 1 || port > PHYBUS_MAX_PORT || !phybus_copper[port]) {
+            continue;
+        }
+        (void)bcm_port_link_status_get(phybus_unit, port, &link);
+        (void)bcm_port_speed_get(phybus_unit, port, &speed);
+        (void)bcm_port_autoneg_get(phybus_unit, port, &an);
+        (void)bcm_port_enable_get(phybus_unit, port, &en);
+        n = snprintf(line, sizeof(line), "NOSAIC-DIAG: phydump %d: en=%d "
+                     "link=%d speed=%d an=%d matched=%d", port, en, link,
+                     speed, an, phybus_matched[port]);
+        for (i = 0; i < (int)(sizeof(r) / sizeof(r[0])) &&
+                    n < (int)sizeof(line) - 24; i++) {
+            uint32 v = 0;
+            int rv = soc_phyctrl_reg_read(phybus_unit, port, 0,
+                                          PHYBUS_C45(r[i].dev, r[i].reg), &v);
+            n += snprintf(line + n, sizeof(line) - n, rv == BCM_E_NONE ?
+                          " %s=%04x" : " %s=ERR", r[i].name, v & 0xffff);
+        }
+        printf("%s\n", line);
+    }
+    fflush(stdout);
+}
+
 static void phybus_poll(void)
 {
+    phybus_dump_requested();
+
     int n, reads = 0;
 
     /* A link that has gone away un-matches its port, because the speed can
@@ -287,8 +366,18 @@ static void phybus_poll(void)
         }
     }
 
+    /* The walk starts at phybus_rr and steps one port at a time from a
+     * start fixed for the whole pass. It used to add n to phybus_rr AFTER
+     * the loop had moved phybus_rr on, so each read jumped the next
+     * candidate n+2 ports ahead. Every uncabled port spends a read (they
+     * all claim a link at 0M), so that stride skipped some ports on every
+     * pass for ever: 7050TX-64 Et7 never matched, and Et17/Et27 on some
+     * boots, with their PHYs fully linked at 10G (phydump: AN complete,
+     * PCS up) and the far end up. */
+    int start = phybus_rr;
+
     for (n = 0; n < PHYBUS_MAX_PORT && reads < PHYBUS_READS_PER_PASS; n++) {
-        int port = 1 + ((phybus_rr + n) % PHYBUS_MAX_PORT);
+        int port = 1 + ((start - 1 + n) % PHYBUS_MAX_PORT);
         int link = 0, speed = 0;
         bcm_port_if_t have, want;
 
@@ -297,25 +386,39 @@ static void phybus_poll(void)
         }
         {
             int enabled = 1;
-            (void)bcm_port_enable_get(phybus_unit, port, &enabled);
+            int erv = bcm_port_enable_get(phybus_unit, port, &enabled);
             if (!enabled) {
+                int l = 0;
+                if (bcm_port_link_status_get(phybus_unit, port, &l) ==
+                    BCM_E_NONE && l) {
+                    phybus_skip(port, 1, erv);
+                }
                 continue;
             }
         }
         if (bcm_port_link_status_get(phybus_unit, port, &link) != BCM_E_NONE ||
             !link) {
+            phybus_skip_why[port] = 0;
             continue;
         }
-        phybus_rr = port + 1;
+        phybus_rr = port % PHYBUS_MAX_PORT + 1;   /* next pass resumes here */
         reads++;
         /* A LINK WITH NO SPEED IS NOT A LINK. */
-        if (bcm_port_speed_get(phybus_unit, port, &speed) != BCM_E_NONE ||
-            speed <= 0) {
-            continue;
+        {
+            int srv = bcm_port_speed_get(phybus_unit, port, &speed);
+            if (srv != BCM_E_NONE || speed <= 0) {
+                phybus_skip(port, 2, srv);
+                continue;
+            }
         }
-        if (bcm_port_interface_get(phybus_unit, port, &have) != BCM_E_NONE) {
-            continue;
+        {
+            int irv = bcm_port_interface_get(phybus_unit, port, &have);
+            if (irv != BCM_E_NONE) {
+                phybus_skip(port, 3, irv);
+                continue;
+            }
         }
+        phybus_skip_why[port] = 0;
         want = phybus_want_interface(speed);
         if (bcm_port_interface_set(phybus_unit, port, want) != BCM_E_NONE) {
             printf("NOSAIC-DIAG: phybus: port %d negotiated %d Mb but the MAC "
