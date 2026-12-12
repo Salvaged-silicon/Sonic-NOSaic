@@ -136,7 +136,7 @@ echo "SONIC-BOOT: payloads unpacked"
 # chip (and the 40G repeater) in reset from power-on, so the BDE would find
 # nothing to probe. See ../sonic-userspace/a7050tx64-early.sh.
 if [ -f $D/$BOARD-early.sh ]; then
-    $B sh $D/$BOARD-early.sh
+    D=$D $B sh $D/$BOARD-early.sh    # D: flash:/sonic, or the netboot copy in RAM
 fi
 
 $B mknod -m 666 /dev/linux-kernel-bde c 127 0 2>/dev/null
