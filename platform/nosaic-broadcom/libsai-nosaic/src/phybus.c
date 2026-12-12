@@ -66,6 +66,18 @@ extern int phy_i2c_bus_func_hook_set(int unit, soc_phy_bus_rd_t rd,
 #define PHYBUS_READS_PER_PASS 4     /* NOSaic's MDIO budget: 4 a second */
 
 static volatile uint32_t *phybus_bar;
+static unsigned long long phybus_bar_len;
+
+/* QSFP cage lamps on the board controller: scd_qsfp_led_<port>=<offset>
+ * names the first of the cage's four lane registers, 0x10 apart (the
+ * 7050TX-64's mk-config.sh writes them; NOSaic's datapath/td2/led.c is the
+ * source of the map). Bit 28 is green. All four lanes are written
+ * together, because the cage is one light on the panel. */
+#define SCD_LED_LANES  4
+#define SCD_LED_STRIDE 0x10u
+#define SCD_LED_GREEN  0x10000000u
+static uint32_t phybus_cage_led[PHYBUS_MAX_PORT + 1];
+static int phybus_cage_lit[PHYBUS_MAX_PORT + 1];   /* -1 unknown, 0, 1 */
 static struct nosaic_mdio phybus_accel[MDIO_ACCELS];
 static pthread_mutex_t phybus_lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned long phybus_reads, phybus_writes, phybus_errors;
@@ -190,6 +202,7 @@ int nosaic_phybus_install(int unit)
         return -1;
     }
     phybus_bar = (volatile uint32_t *)map;
+    phybus_bar_len = end - start + 1;
 
     for (i = 0; i < MDIO_ACCELS; i++) {
         phybus_accel[i].bar = phybus_bar;
@@ -333,8 +346,48 @@ static void phybus_dump_requested(void)
     fflush(stdout);
 }
 
+/* Light each QSFP cage from its link, every pass, comparing against the
+ * HARDWARE rather than our last write (NOSaic's rule: whatever else wrote
+ * the register -- the vendor OS, Aboot -- is corrected within a second).
+ * Green for an enabled port with link; dark otherwise. A cage has no 0M
+ * false link: its link is the SerDes's own. */
+static void phybus_cage_leds(void)
+{
+    int p, i;
+
+    for (p = 1; p <= PHYBUS_MAX_PORT; p++) {
+        uint32_t off = phybus_cage_led[p], want;
+        int link = 0, enabled = 0, lit;
+
+        if (off == 0) {
+            continue;
+        }
+        if (bcm_port_enable_get(phybus_unit, p, &enabled) != BCM_E_NONE) {
+            enabled = 0;
+        }
+        if (bcm_port_link_status_get(phybus_unit, p, &link) != BCM_E_NONE) {
+            link = 0;
+        }
+        lit = enabled && link;
+        want = lit ? SCD_LED_GREEN : 0;
+        for (i = 0; i < SCD_LED_LANES; i++) {
+            uint32_t r = (off + SCD_LED_STRIDE * (uint32_t)i) / 4;
+            if (phybus_bar[r] != want) {
+                phybus_bar[r] = want;
+            }
+        }
+        if (lit != phybus_cage_lit[p]) {
+            phybus_cage_lit[p] = lit;
+            printf("NOSAIC-DIAG: cage port %d LED %s (SCD %#x)\n", p,
+                   lit ? "lit" : "dark", off);
+            fflush(stdout);
+        }
+    }
+}
+
 static void phybus_poll(void)
 {
+    phybus_cage_leds();
     phybus_dump_requested();
 
     int n, reads = 0;
@@ -482,6 +535,18 @@ int nosaic_phybus_bind(int unit)
     BCM_PBMP_CLEAR(want);
     BCM_PBMP_CLEAR(okay);
     for (p = 1; p <= PHYBUS_MAX_PORT; p++) {
+        uint32_t led = (uint32_t)soc_property_port_get(unit, p, "scd_qsfp_led", 0);
+
+        /* A lamp offset outside the controller's BAR, or misaligned, is a
+         * typo in the config, never something to write. */
+        if (led != 0 && ((led & 3) != 0 ||
+                         led + SCD_LED_STRIDE * SCD_LED_LANES > phybus_bar_len)) {
+            printf("NOSAIC-DIAG: phybus: scd_qsfp_led_%d=%#x is outside the "
+                   "controller's BAR; that cage stays dark\n", p, led);
+            led = 0;
+        }
+        phybus_cage_led[p] = led;
+        phybus_cage_lit[p] = -1;
         if (nosaic_phybus_port(unit, p)) {
             phybus_copper[p] = 1;
             BCM_PBMP_PORT_ADD(want, p);

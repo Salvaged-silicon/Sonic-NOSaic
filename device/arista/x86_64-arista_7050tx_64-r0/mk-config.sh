@@ -46,6 +46,18 @@ done
         grep -v '^[[:space:]]*#' "$p" | grep -v '^[[:space:]]*$' |
             grep -Ev '^(tap_|nosaic_)' | tr -d ' \t'
     done
+    # The QSFP cage lamps are SCD registers, not the chip's LED processors
+    # (disabled on this board, under EOS too). Four per cage, one per lane,
+    # from 0xa000 at 0x10 apart, cage order Et49..Et52 = SDK ports
+    # 49/53/57/61: NOSaic's datapath/td2/led.c, mapped by writing values
+    # and watching the panel. libsai's phybus.c lights them from link state.
+    # Not taken from NOSaic's board files, which keep the map in code.
+    echo
+    echo "# ---- SCD QSFP cage lamps (first lane's register per cage)"
+    echo "scd_qsfp_led_49=0xa000"
+    echo "scd_qsfp_led_53=0xa040"
+    echo "scd_qsfp_led_57=0xa080"
+    echo "scd_qsfp_led_61=0xa0c0"
 } > "$BCM"
 
 python3 - "$BCM" "$SKU/port_config.ini" "$HERE/platform-chassis.json" "$HERE/platform.json" <<'EOF'
