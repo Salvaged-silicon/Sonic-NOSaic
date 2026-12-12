@@ -268,12 +268,18 @@ static void phybus_poll(void)
      * and the port flapped for ever (ports 3/17/31/47, about every 15 s, on
      * the first 7050TX-64 boot). NOSaic's phy.c does exactly this. */
     for (n = 1; n <= PHYBUS_MAX_PORT; n++) {
-        int link = 0;
+        int link = 0, enabled = 1;
 
         if (!phybus_copper[n] || !phybus_matched[n]) {
             continue;
         }
-        if (bcm_port_link_status_get(phybus_unit, n, &link) != BCM_E_NONE ||
+        /* A disabled port's link isn't real either: the SDK goes on
+         * reporting the PHY driver's link after bcm_port_enable_set(0),
+         * while the wire is down (the link partner sees it drop). Found
+         * shutting a LAG member on the 7050TX-64: orchagent kept it up. */
+        (void)bcm_port_enable_get(phybus_unit, n, &enabled);
+        if (!enabled ||
+            bcm_port_link_status_get(phybus_unit, n, &link) != BCM_E_NONE ||
             !link) {
             phybus_matched[n] = 0;
             nosaic_port_led_update(phybus_unit, n);
@@ -288,6 +294,13 @@ static void phybus_poll(void)
 
         if (!phybus_copper[port] || phybus_matched[port]) {
             continue;
+        }
+        {
+            int enabled = 1;
+            (void)bcm_port_enable_get(phybus_unit, port, &enabled);
+            if (!enabled) {
+                continue;
+            }
         }
         if (bcm_port_link_status_get(phybus_unit, port, &link) != BCM_E_NONE ||
             !link) {
