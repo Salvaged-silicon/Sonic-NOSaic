@@ -1,0 +1,66 @@
+#!/bin/bash
+# Fast checks for this project's own files: no SDK, no build, a few seconds.
+# CI's "check" job runs exactly this; run it locally before pushing.
+#   platform/nosaic-broadcom/ci/check.sh
+#
+# Covers what CI can't otherwise see until the code is on the switch: shell
+# scripts that busybox or bash would refuse, platform Python that would
+# fail to import under pmon, the device JSON, and the nbi-build tool.
+set -uo pipefail
+cd "$(dirname "$0")/../../.."          # repo root
+P=platform/nosaic-broadcom
+DEV=device/cisco/x86_64-cisco_n3172tq-r0
+rc=0
+bad() { echo "::error::$*"; rc=1; }
+
+# Shell scripts, by interpreter. The switch runs busybox ash, which is close
+# to dash, so dash -n stands in for it.
+sh_files=(); bash_files=()
+for f in $(git ls-files "$P/tools" "$P/kernel-modules" "$DEV"); do
+    case "$(head -1 "$f")" in
+        '#!'*bash*) bash_files+=("$f") ;;
+        '#!'*sh*)   sh_files+=("$f") ;;
+    esac
+done
+for f in "${bash_files[@]}"; do bash -n "$f" || bad "bash syntax: $f"; done
+for f in "${sh_files[@]}"; do dash -n "$f" || bad "sh syntax: $f"; done
+echo "shell syntax: ${#sh_files[@]} sh, ${#bash_files[@]} bash"
+
+# shellcheck: errors fail the check; warnings are listed but don't (the
+# scripts predate this check and target busybox, where some warnings
+# don't apply).
+if command -v shellcheck >/dev/null; then
+    shellcheck -S error "${sh_files[@]}" "${bash_files[@]}" || bad "shellcheck found errors"
+    n=$(shellcheck -S warning -f gcc "${sh_files[@]}" "${bash_files[@]}" | wc -l)
+    echo "shellcheck: no errors; $n warnings (not enforced)"
+else
+    echo "shellcheck: not installed, skipped"
+fi
+
+# Platform Python (sonic_platform, plugins): must at least compile.
+py=$(git ls-files "$DEV" | grep '\.py$')
+if [ -n "$py" ]; then
+    python3 -m py_compile $py || bad "platform Python doesn't compile"
+    echo "python: $(echo "$py" | wc -l) files compile"
+fi
+
+# Device JSON (platform.json, pmon_daemon_control.json, ...).
+for f in $(git ls-files "$DEV" | grep '\.json$'); do
+    python3 -m json.tool "$f" >/dev/null || bad "invalid JSON: $f"
+done
+
+# nbi-build (Go).
+if command -v go >/dev/null; then
+    (cd "$P/tools/nbi-build" && go vet ./... && go build -o /dev/null .) || bad "nbi-build: go vet/build failed"
+    echo "nbi-build: vet and build ok"
+else
+    echo "go: not installed, nbi-build skipped"
+fi
+
+# Lab-only files hold real addresses; they must never be tracked.
+for f in "$P/tools/lab/lab.env" "$P/tools/sonic-userspace/cfg_db.local.txt"; do
+    git ls-files --error-unmatch "$f" >/dev/null 2>&1 && bad "$f is tracked; it holds lab addresses"
+done
+
+[ $rc = 0 ] && echo "CHECK: OK" || echo "CHECK: FAILED"
+exit $rc

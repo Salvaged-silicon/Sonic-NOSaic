@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a PR branch makes the older run's result moot.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Fast gate: this project's own scripts, platform Python and tools. No
+  # submodules and no SDK, so it answers in well under a minute. The same
+  # script runs locally.
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: platform/nosaic-broadcom/tools/nbi-build/go.mod
+          cache: false
+      - name: Check
+        run: platform/nosaic-broadcom/ci/check.sh
+
+  # libsai.so builds from source against OpenBCM, loads, and answers the way
+  # syncd expects. Hardware testing stays manual (the lab is private); this
+  # catches what breaks before a build ever reaches the switch.
+  libsai:
+    name: libsai builds and loads
+    runs-on: ubuntu-24.04
+    needs: check
+    env:
+      BCM: platform/nosaic-broadcom/OpenBCM
+      SDK_DIR: platform/nosaic-broadcom/OpenBCM/sdk-6.5.27
+    steps:
+      - uses: actions/checkout@v5
+
+      # SAI headers: sonic-sairedis and its SAI submodule, at the commits
+      # this repo pins.
+      - name: Fetch SAI headers
+        run: |
+          git submodule update --init --depth 1 src/sonic-sairedis
+          git -C src/sonic-sairedis submodule update --init --depth 1 SAI
+
+      # The OpenBCM fork bundles ten SDK releases, 23 GB checked out. Only
+      # sdk-6.5.27 is used: fetch the pinned commit alone, no history, and
+      # check out only that tree (about 2.6 GB).
+      - name: Fetch OpenBCM sdk-6.5.27
+        id: bcm
+        run: |
+          sha=$(git rev-parse HEAD:"$BCM")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          url=$(git config -f .gitmodules submodule."$BCM".url)
+          rm -rf "$BCM"; git init -q "$BCM"
+          git -C "$BCM" remote add origin "$url"
+          git -C "$BCM" sparse-checkout set sdk-6.5.27
+          git -C "$BCM" fetch -q --depth 1 --filter=blob:none origin "$sha"
+          git -C "$BCM" checkout -q FETCH_HEAD
+          du -sh "$SDK_DIR"
+
+      - name: Install build dependencies
+        run: sudo apt-get update -q && sudo apt-get install -y -q libcjson-dev
+
+      # The SDK's ~90 static libraries take most of this job to build and
+      # depend only on the OpenBCM commit (its make/Make.local is tracked
+      # there) and the compiler, so they are cached on exactly that.
+      - name: Cache the SDK libraries
+        id: sdk-cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.SDK_DIR }}/build/unix-linux-64/*.a
+          key: openbcm-a-${{ runner.os }}-gcc13-${{ steps.bcm.outputs.sha }}
+
+      - name: Build the SDK libraries
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: make -C "$SDK_DIR" -j"$(nproc)" -s
+
+      - name: Compile libsai-nosaic
+        run: make -C platform/nosaic-broadcom/libsai-nosaic -j"$(nproc)" objects
+
+      - name: Link libsai.so and the hardware test harness
+        run: |
+          make -C platform/nosaic-broadcom/libsai-nosaic all test
+          ls -l platform/nosaic-broadcom/libsai-nosaic/libsai.so
+
+      # syncd's VendorSai resolves these with dlsym; one missing means syncd
+      # fails at start on the switch.
+      - name: Check the entry points syncd needs
+        run: |
+          so=platform/nosaic-broadcom/libsai-nosaic/libsai.so
+          missing=0
+          for s in sai_api_initialize sai_api_uninitialize sai_api_query \
+                   sai_log_set sai_object_type_query sai_switch_id_query \
+                   sai_query_api_version sai_dbg_generate_dump \
+                   sai_object_type_get_availability \
+                   sai_query_attribute_capability \
+                   sai_query_attribute_enum_values_capability \
+                   sai_query_stats_capability; do
+            nm -D --defined-only "$so" | grep -qw "$s" \
+              || { echo "::error::libsai.so does not export $s"; missing=1; }
+          done
+          [ "$missing" -eq 0 ] && echo "all entry points exported"
+
+      - name: Smoke test (no hardware)
+        run: make -C platform/nosaic-broadcom/libsai-nosaic smoke
