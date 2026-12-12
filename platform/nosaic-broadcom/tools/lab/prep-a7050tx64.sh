@@ -18,6 +18,11 @@
 #   TFTP_ROOT          the payloads the 3172TQ boots with (default /srv/tftp):
 #                      board-independent userland, shared as-is.
 #   SAIPAYLOAD, ORCH, DAEMONS, OVERLAY   as prep-boot.sh (SAIPAYLOAD: see below).
+#   NETBOOT_URL        set to http://<host>:<port>[/dir], where <out-dir> will be
+#                      served, to also build sonic-netboot.swi: Aboot boots it
+#                      with "boot <NETBOOT_URL>/sonic-netboot.swi", and its init
+#                      fetches every file from there into RAM instead of
+#                      reading flash:/sonic/, so nothing is copied to the switch.
 # Generated first, by hand (they carry this switch's wiring and are not in git):
 #   device/arista/x86_64-arista_7050tx_64-r0/mk-config.sh <nosaic config dir>
 #   ../sonic-userspace/gen-port-cfg.sh <py-payload> a7050tx64
@@ -74,6 +79,10 @@ cp "$S/sonic-setup.sh" "$S/sonic-daemons.sh" "$S/sonic-start.sh" "$S/a7050tx64-e
 cp "$NB/board.yml" "$OUT/nosaic-board.yml"
 cp "$NB/config/retimer.conf" "$OUT/nosaic-retimer.conf"
 NETBOOT=$NOSAIC "$B/build-swi.sh" "$OUT/sonic-boot.swi" 2> /dev/null
+if [ -n "${NETBOOT_URL:-}" ]; then
+    NETBOOT=$NOSAIC EXTRA_PARAMS="sonic_src=${NETBOOT_URL%/} sonic_ip=$A7050TX64_MGMT_IP${A7050TX64_MGMT_GW:+ sonic_gw=$A7050TX64_MGMT_GW} sonic_mac=$A7050TX64_MGMT_MAC" \
+        "$B/build-swi.sh" "$OUT/sonic-netboot.swi" 2> /dev/null
+fi
 
 cat > "$OUT/site.env" <<EOF
 MGMT_IP=${A7050TX64_MGMT_IP:?set A7050TX64_MGMT_IP in lab.env}
@@ -86,4 +95,8 @@ EOF
 
 (cd "$OUT" && md5sum * > MD5SUMS)
 du -sh "$OUT"
-echo "Staged in $OUT. Copy it to the switch's flash:/sonic/ (see sonic-boot/README.md)."
+if [ -n "${NETBOOT_URL:-}" ]; then
+    echo "Staged in $OUT. Serve it at ${NETBOOT_URL%/}/, then at the Aboot prompt: boot ${NETBOOT_URL%/}/sonic-netboot.swi"
+else
+    echo "Staged in $OUT. Copy it to the switch's flash:/sonic/ (see sonic-boot/README.md)."
+fi

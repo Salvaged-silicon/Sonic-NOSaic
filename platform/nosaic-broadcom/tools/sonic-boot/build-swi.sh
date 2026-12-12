@@ -11,6 +11,9 @@
 #               $NETBOOT/out/images/cisco-n3172tq/netboot/vmlinuz
 #               $NETBOOT/.cache/pkg/busybox/x86_64/stage/bin/busybox
 #   KERNEL, BUSYBOX   override either path.
+#   EXTRA_PARAMS      appended to the kernel command line; a netboot SWI
+#                     carries init's sonic_src=/sonic_ip=/sonic_gw=/sonic_mac=
+#                     here (see init, and ../lab/prep-a7050tx64.sh).
 #
 # The SWI format is NOSaic's (internal/boot/aboot.go), read off two EOS SWIs:
 # a zip, every member STORED, `version` first; Aboot runs `boot0`, which
@@ -40,7 +43,7 @@ cp "$KERNEL" "$W/sonic-kernel"
 # board controller's MDIO accelerators through /dev/mem (phybus.c), and the
 # kernel refuses that mapping without it -- silently, as dark copper ports.
 # sonic_board= tells ../sonic-boot/init which board this is.
-echo "console=ttyS0,9600n8 panic=10 reboot=p iomem=relaxed rdinit=/init sonic_board=a7050tx64" \
+echo "console=ttyS0,9600n8 panic=10 reboot=p iomem=relaxed rdinit=/init sonic_board=a7050tx64${EXTRA_PARAMS:+ $EXTRA_PARAMS}" \
     > "$W/kernel-params"
 
 cat > "$W/boot0" <<'BOOT0'

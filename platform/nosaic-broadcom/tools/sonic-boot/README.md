@@ -116,6 +116,20 @@ Copy the directory's contents to `/mnt/flash/sonic/` from whatever runs on
 the switch (NOSaic and EOS both mount the flash there), then check
 `md5sum -c MD5SUMS` in that directory.
 
+### Or netboot it, writing nothing to the switch
+
+```sh
+NETBOOT_URL=http://<build-host>:8899 platform/nosaic-broadcom/tools/lab/prep-a7050tx64.sh <out-dir>
+python3 -m http.server 8899 --bind <build-host> --directory <out-dir>
+```
+
+and at the Aboot prompt, `boot http://<build-host>:8899/sonic-netboot.swi`.
+That SWI's kernel command line carries `sonic_src=`, `sonic_ip=`, `sonic_gw=`
+and `sonic_mac=`: `init` brings the management port up from them, fetches
+every file in `MD5SUMS` (but the SWIs) into RAM, checks them, and never
+mounts the flash. About 240 MB of the switch's 3.8 GB; the unpacked tarballs
+are deleted again.
+
 ### Boot it
 
 At the Aboot prompt (Ctrl-C during `Press Control-C now to enter Aboot

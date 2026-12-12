@@ -19,7 +19,8 @@
 #   n3172tq    NX-OS bootflash, /dev/sda3, ext4      (sonic-boot.nbi)
 #   a7050tx64  Aboot's flash, /dev/sda1, vfat        (sonic-boot.swi)
 # On the 7050TX the SONiC files live in flash:/sonic/, beside the EOS and
-# NOSaic images, and nothing outside that directory is written.
+# NOSaic images, and nothing outside that directory is written; or, with
+# sonic_src= (below), on an HTTP server, and the flash isn't touched at all.
 B=/bin/busybox
 $B mount -t devtmpfs none /dev 2>/dev/null
 $B mkdir -p /dev/pts; $B mount -t devpts devpts /dev/pts   # ptys for sonic-start.sh
@@ -42,23 +43,22 @@ esac
 export BOARD
 echo "SONIC-BOOT: board $BOARD"
 
-# The USB/eUSB disk takes a few seconds to enumerate.
-$B mknod -m 660 $FLASH b 8 $FMINOR 2>/dev/null
-i=0
-while [ $i -lt 30 ]; do
-    $B mount -t $FSTYPE -o ro $FLASH /mnt/bf 2>/dev/null && break
-    i=$((i + 1)); $B sleep 1
+# Netboot: with sonic_src=http://<host>:<port>/<dir> on the kernel command
+# line, every file below comes from there into RAM, and the flash is never
+# mounted. The management port then has to come up first, from the command
+# line too: sonic_ip=<addr/len> sonic_gw=<addr> sonic_mac=<mac>.
+NETSRC=; MGMT_IP=; MGMT_GW=; MGMT_MAC=
+for a in $($B cat /proc/cmdline); do
+    case $a in
+        sonic_src=*) NETSRC=${a#sonic_src=} ;;
+        sonic_ip=*)  MGMT_IP=${a#sonic_ip=} ;;
+        sonic_gw=*)  MGMT_GW=${a#sonic_gw=} ;;
+        sonic_mac=*) MGMT_MAC=${a#sonic_mac=} ;;
+    esac
 done
-D=/mnt/bf/sonic
-if [ ! -f $D/site.env ]; then
-    echo "SONIC-BOOT: no $FLASH:sonic/site.env (mount tries: $i); shell only"
-    exec $B sh
-fi
-. $D/site.env
-echo "SONIC-BOOT: flash mounted"
 
-# Management port.
-if [ -n "$MGMT_IP" ]; then
+mgmt_up() {
+    [ -n "$MGMT_IP" ] || return 0
     i=0
     while [ ! -e /sys/class/net/eth0 ] && [ $i -lt 20 ]; do i=$((i + 1)); $B sleep 1; done
     [ -n "$MGMT_MAC" ] && $B ip link set eth0 address "$MGMT_MAC"
@@ -66,6 +66,45 @@ if [ -n "$MGMT_IP" ]; then
     $B ip addr add "$MGMT_IP" dev eth0
     [ -n "$MGMT_GW" ] && $B ip route add default via "$MGMT_GW"
     echo "SONIC-BOOT: eth0 $MGMT_IP"
+}
+
+if [ -n "$NETSRC" ]; then
+    D=/tmp/sonic; $B mkdir -p $D
+    mgmt_up
+    # MD5SUMS names every file; fetch them all, then check them all.
+    i=0
+    until $B wget -q -O $D/MD5SUMS "$NETSRC/MD5SUMS"; do
+        i=$((i + 1))
+        [ $i -ge 30 ] && { echo "SONIC-BOOT: can't fetch $NETSRC/MD5SUMS; shell only"; exec $B sh; }
+        $B sleep 2      # the link takes a few seconds after "up"
+    done
+    # Not the SWIs: Aboot already has the one it booted.
+    $B grep -v '\.swi$' $D/MD5SUMS > $D/MD5SUMS.net
+    for f in $($B awk '{print $2}' $D/MD5SUMS.net); do
+        $B wget -q -O $D/$f "$NETSRC/$f" || echo "SONIC-BOOT: fetch failed: $f"
+    done
+    (cd $D && $B md5sum -c -s MD5SUMS.net) ||
+        { echo "SONIC-BOOT: netboot files fail MD5SUMS; shell only"; exec $B sh; }
+    SITE_IP=$MGMT_IP; SITE_GW=$MGMT_GW; SITE_MAC=$MGMT_MAC
+    . $D/site.env
+    MGMT_IP=$SITE_IP; MGMT_GW=$SITE_GW; MGMT_MAC=$SITE_MAC   # already set up
+    echo "SONIC-BOOT: netboot files from $NETSRC"
+else
+    # The USB/eUSB disk takes a few seconds to enumerate.
+    $B mknod -m 660 $FLASH b 8 $FMINOR 2>/dev/null
+    i=0
+    while [ $i -lt 30 ]; do
+        $B mount -t $FSTYPE -o ro $FLASH /mnt/bf 2>/dev/null && break
+        i=$((i + 1)); $B sleep 1
+    done
+    D=/mnt/bf/sonic
+    if [ ! -f $D/site.env ]; then
+        echo "SONIC-BOOT: no $FLASH:sonic/site.env (mount tries: $i); shell only"
+        exec $B sh
+    fi
+    . $D/site.env
+    echo "SONIC-BOOT: flash mounted"
+    mgmt_up
 fi
 
 # Payloads: the SAI runtime (libsai, syncd, redis, their libraries) to /,
@@ -88,6 +127,9 @@ for f in /opt/lib*.so.*; do
     done
 done
 echo "SONIC-BOOT: payloads unpacked"
+# Netboot keeps everything in RAM: drop what is unpacked and not read again.
+[ -n "$NETSRC" ] && $B rm -f $D/sai-payload.tar.gz $D/orchagent-payload.tar.gz \
+    $D/bgpcfgd-py.tar.gz $D/opt-overlay.tar.gz
 
 # The board's own hardware first, where it has any to set up before the
 # switch chip can be reached: on the 7050TX the board controller holds the
