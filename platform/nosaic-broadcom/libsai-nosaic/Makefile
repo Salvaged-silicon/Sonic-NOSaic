@@ -84,10 +84,23 @@ ALLLIBS := $(wildcard $(SDK)/build/unix-linux-64/*.a)
 
 TEST_OUT := test/sai_test
 
-.PHONY: all clean test
+.PHONY: all clean test objects smoke
 all: $(OUT)
 
 test: $(TEST_OUT)
+
+# Compiles our sources without linking: needs the SDK and SAI headers but
+# not the SDK's built .a libraries.
+objects: $(OUR_OBJS)
+
+# Hardware-free load-and-query test (test/smoke.c), run by CI.
+SMOKE_OUT := test/smoke
+smoke: $(SMOKE_OUT)
+	./$(SMOKE_OUT)
+
+$(SMOKE_OUT): test/smoke.c $(OUT)
+	$(CC) -Wall -Werror -I$(SAI_INC) -I$(SAI_EXPERIMENTAL) -I$(SAI_CUSTOM) -g \
+	  test/smoke.c -o $(SMOKE_OUT) -L. -lsai -Wl,-rpath,'$$ORIGIN/..'
 
 $(TEST_OUT): test/main.c $(OUT)
 	$(CC) -I$(SAI_INC) -I$(SAI_EXPERIMENTAL) -I$(SAI_CUSTOM) -g \
@@ -133,4 +146,4 @@ $(OUT): $(BDE_OBJS) $(OUR_OBJS) $(STUB_OBJS)
 endif
 
 clean:
-	rm -rf $(BUILD) $(OUT)
+	rm -rf $(BUILD) $(OUT) $(TEST_OUT) $(SMOKE_OUT)

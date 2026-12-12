@@ -103,7 +103,8 @@ PoE, TWAMP, ...) should return `SAI_STATUS_NOT_SUPPORTED` explicitly.
 ```
 platform/nosaic-broadcom/
   OpenBCM/              # submodule: OpenBCM SDK (sdk-6.5.27) with our fixes
-  libsai-nosaic/        # the SAI: src/ (one file per SAI API), test/ (hardware harness)
+  libsai-nosaic/        # the SAI: src/ (one file per SAI API), test/ (hardware harness, smoke test)
+  ci/                   # check.sh: the fast CI checks, runnable locally
   kernel-modules/bde/   # builds BDE and KNET as nosaic_bde/nosaic_user_bde/nosaic_knet.ko
   tools/nbi-build/      # netboot image builder for the 3172TQ loader
   tools/sonic-userspace/ # SONiC payload build and bring-up scripts
@@ -113,6 +114,24 @@ platform/nosaic-broadcom/
   CHECKLIST.md          # current status, item by item
   NOTICE                # licensing
 ```
+
+## Changes and CI
+
+Changes go to `master` through pull requests. `.github/workflows/ci.yml`
+runs on each one, and on pushes to `master`:
+
+- **check**: `ci/check.sh`, run the same way locally. Shell syntax
+  (dash for the busybox scripts, bash for the rest), shellcheck errors,
+  platform Python compiles, device JSON parses, `nbi-build` vets and
+  builds, and the lab-only files aren't tracked.
+- **libsai builds and loads**: fetches only `sdk-6.5.27` from the OpenBCM
+  fork, builds the SDK's static libraries (cached on the OpenBCM commit),
+  compiles and links `libsai.so` and `test/sai_test`, checks the entry
+  points syncd resolves, and runs `make smoke` (`test/smoke.c`): load the
+  library, initialize, and query every SAI API, with no hardware.
+
+Hardware testing stays manual (`tools/lab`). A PR that changes behaviour on
+the switch should say what was run there.
 
 ## Next steps
 

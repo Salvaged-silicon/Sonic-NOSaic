@@ -2,3 +2,4 @@
 # checked in: libsai.so alone is ~140MB with debug info.
 /libsai.so
 /test/sai_test
+/test/smoke
