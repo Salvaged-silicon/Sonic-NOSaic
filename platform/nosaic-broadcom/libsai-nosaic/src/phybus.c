@@ -323,7 +323,34 @@ static void phybus_dump_requested(void)
         char line[512];
         int n;
 
-        if (port < 1 || port > PHYBUS_MAX_PORT || !phybus_copper[port]) {
+        if (port < 1 || port > PHYBUS_MAX_PORT) {
+            continue;
+        }
+        if (!phybus_copper[port]) {
+            /* A cage (or anything not behind a copper PHY): the SDK's own
+             * view, including what each end advertised for autoneg. */
+            bcm_port_ability_t loc, adv, rem;
+            bcm_port_if_t intf = 0;
+            int lr, ar, rr;
+
+            memset(&loc, 0, sizeof(loc));
+            memset(&adv, 0, sizeof(adv));
+            memset(&rem, 0, sizeof(rem));
+            (void)bcm_port_link_status_get(phybus_unit, port, &link);
+            (void)bcm_port_speed_get(phybus_unit, port, &speed);
+            (void)bcm_port_autoneg_get(phybus_unit, port, &an);
+            (void)bcm_port_enable_get(phybus_unit, port, &en);
+            (void)bcm_port_interface_get(phybus_unit, port, &intf);
+            lr = bcm_port_ability_local_get(phybus_unit, port, &loc);
+            ar = bcm_port_ability_advert_get(phybus_unit, port, &adv);
+            rr = bcm_port_ability_remote_get(phybus_unit, port, &rem);
+            printf("NOSAIC-DIAG: phydump %d (no copper PHY): en=%d link=%d "
+                   "speed=%d an=%d if=%d local[rv%d]=fd%08x/if%08x/med%08x "
+                   "advert[rv%d]=fd%08x/if%08x/med%08x remote[rv%d]=fd%08x/"
+                   "if%08x/med%08x\n", port, en, link, speed, an, (int)intf,
+                   lr, loc.speed_full_duplex, loc.interface, loc.medium,
+                   ar, adv.speed_full_duplex, adv.interface, adv.medium,
+                   rr, rem.speed_full_duplex, rem.interface, rem.medium);
             continue;
         }
         (void)bcm_port_link_status_get(phybus_unit, port, &link);
@@ -385,10 +412,70 @@ static void phybus_cage_leds(void)
     }
 }
 
+/* Bench-only cage control, for trying 40G link modes without a reboot.
+ * Off unless config.bcm has diag_portctl=1 (a lab site file sets it; no
+ * shipped config does). One command per line in /tmp/nosaic-portctl:
+ *   <port> an <0|1>        bcm_port_autoneg_set
+ *   <port> if <sr4|cr4>    bcm_port_interface_set
+ *   <port> advert-local    advertise everything the port can do
+ *   <port> bounce          enable 0, then 1
+ * Copper ports are refused: phybus owns their MAC interface. */
+static int phybus_portctl_on;
+
+static void phybus_portctl(void)
+{
+    char buf[512], *line, *save = NULL;
+    FILE *f;
+    size_t len;
+
+    if (!phybus_portctl_on || (f = fopen("/tmp/nosaic-portctl", "r")) == NULL) {
+        return;
+    }
+    len = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    unlink("/tmp/nosaic-portctl");
+    buf[len] = 0;
+    for (line = strtok_r(buf, "\n", &save); line != NULL;
+         line = strtok_r(NULL, "\n", &save)) {
+        int port = 0, val = 0, rv = BCM_E_PARAM;
+        char cmd[16] = "", arg[8] = "";
+
+        if (sscanf(line, "%d %15s %7s", &port, cmd, arg) < 2 || port < 1 ||
+            port > PHYBUS_MAX_PORT || phybus_copper[port]) {
+            printf("NOSAIC-DIAG: portctl: refused \"%s\"\n", line);
+            continue;
+        }
+        if (strcmp(cmd, "an") == 0) {
+            val = atoi(arg);
+            rv = bcm_port_autoneg_set(phybus_unit, port, val ? 1 : 0);
+        } else if (strcmp(cmd, "if") == 0) {
+            rv = bcm_port_interface_set(phybus_unit, port,
+                    strcmp(arg, "cr4") == 0 ? BCM_PORT_IF_CR4 : BCM_PORT_IF_SR4);
+        } else if (strcmp(cmd, "advert-local") == 0) {
+            bcm_port_ability_t loc;
+            memset(&loc, 0, sizeof(loc));
+            rv = bcm_port_ability_local_get(phybus_unit, port, &loc);
+            if (rv == BCM_E_NONE) {
+                rv = bcm_port_ability_advert_set(phybus_unit, port, &loc);
+            }
+        } else if (strcmp(cmd, "bounce") == 0) {
+            rv = bcm_port_enable_set(phybus_unit, port, 0);
+            usleep(200000);
+            if (rv == BCM_E_NONE) {
+                rv = bcm_port_enable_set(phybus_unit, port, 1);
+            }
+        }
+        printf("NOSAIC-DIAG: portctl: \"%s\" -> rv %d (%s)\n", line, rv,
+               bcm_errmsg(rv));
+    }
+    fflush(stdout);
+}
+
 static void phybus_poll(void)
 {
     phybus_cage_leds();
     phybus_dump_requested();
+    phybus_portctl();
 
     int n, reads = 0;
 
@@ -531,6 +618,7 @@ int nosaic_phybus_bind(int unit)
         return 0;
     }
     phybus_unit = unit;
+    phybus_portctl_on = soc_property_get(unit, "diag_portctl", 0) != 0;
     memset(phybus_copper, 0, sizeof(phybus_copper));
     BCM_PBMP_CLEAR(want);
     BCM_PBMP_CLEAR(okay);
