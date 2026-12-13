@@ -1,6 +1,6 @@
 #!/bin/sh
-# sonic-proof.sh: one-screen summary showing SONiC driving the N3172TQ's
-# ASIC through libsai-nosaic. Prints no addresses or MACs, so the output
+# sonic-proof.sh: one-screen summary showing SONiC driving the switch's
+# ASIC (N3172TQ or 7050TX-64) through libsai-nosaic. Prints no addresses or MACs, so the output
 # can be shared. Run on the switch: busybox sh sonic-proof.sh
 R="/opt/redis-cli -s /var/run/redis/redis.sock"
 B=busybox
@@ -11,7 +11,10 @@ echo "=== SONiC on $(md hwsku)  [$(md platform)] ==="
 echo "kernel $($B uname -r), up $($B uptime | $B sed 's/.*up *//; s/, *load.*//')"
 echo
 echo "ASIC on PCI:"
-$B grep -i 14e4b854 /proc/bus/pci/devices | $B awk '{print "  14e4:b854  Broadcom BCM56854 (Trident II), driver " $NF}'
+for id in b854:BCM56854 b855:BCM56855; do
+    $B grep -i "14e4${id%%:*}" /proc/bus/pci/devices |
+        $B awk -v d="${id%%:*}" -v c="${id#*:}" '{print "  14e4:" d "  Broadcom " c " (Trident II), driver " $NF}'
+done
 echo "SAI:"
 echo "  syncd -> libsai.so (libsai-nosaic on OpenBCM)"
 echo "  config: $($B basename "$($B sed -n 's/^SAI_INIT_CONFIG_FILE=//p' /usr/share/sonic/hwsku/sai.profile)")"
