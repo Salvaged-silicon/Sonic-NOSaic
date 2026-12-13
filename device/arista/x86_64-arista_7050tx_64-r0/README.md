@@ -53,8 +53,28 @@ device/arista/x86_64-arista_7050tx_64-r0/mk-config.sh \
     ../nosaic-switch/platform/arista-7050tx-64/config [site.bcm]
 ```
 
-`site.bcm` takes extra lines for this site, for example `qsfp_cr4_49=1` for
-a cage cabled with a DAC rather than an optic (see `sai_port.c`).
+`site.bcm` takes extra lines for this site. A key it sets replaces the same
+key from NOSaic's files. It can't just be appended: the SDK keeps the first
+value it reads for a key and logs "ignoring duplicate entry".
+
+**A cage cabled with a DAC** (the cages run optics, SR4 with no autoneg, by
+default) needs two things: CR4, and clause-73 autoneg on its four lanes.
+NOSaic's port map, copied from EOS, turns clause 73 off on every cage lane;
+EOS runs 40G forced. Without it, autoneg falls back to clause 37 and the port
+sits at 1000 Mb with nothing heard from the far end. For Et51 (SDK port 57):
+
+```
+qsfp_cr4_57=1
+phy_an_c73_57.0=1
+phy_an_c73_58.0=1
+phy_an_c73_59.0=1
+phy_an_c73_60.0=1
+```
+
+The cages are SDK ports 49/53/57/61 for Et49–Et52. Tested 2026-12-12: a
+DAC from Et51 to a Nexus 3172TQ cage with a BCM84328 retimer, set to CR4
+with autoneg at that end too. It autonegotiated to 40G and pings passed
+both ways. Optics (BiDi on Et49/50/52) need no site lines.
 
 ## Platform bring-up
 

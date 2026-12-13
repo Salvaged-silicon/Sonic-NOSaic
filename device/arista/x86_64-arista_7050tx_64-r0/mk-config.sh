@@ -11,7 +11,10 @@
 #       hold asic.conf (tracked in NOSaic), portmap.conf, polarity.conf and
 #       serdes.conf (generated, never tracked).
 #   [extra.bcm]  optional site lines appended last, e.g. qsfp_cr4_49=1 for a
-#       cage cabled with a DAC (see libsai-nosaic sai_port.c).
+#       cage cabled with a DAC (see libsai-nosaic sai_port.c). A key it sets
+#       REPLACES the same key from the board files: the SDK keeps the FIRST
+#       value it reads ("ignoring duplicate entry"), so a site line merely
+#       appended after the board's would be silently ignored.
 #
 # Why generated rather than committed: the port map, the lane polarity and
 # the transmit taps were read off the vendor's software on a real switch,
@@ -59,6 +62,27 @@ done
     echo "scd_qsfp_led_57=0xa080"
     echo "scd_qsfp_led_61=0xa0c0"
 } > "$BCM"
+
+# Site keys replace board keys (see the usage above): drop every earlier
+# line whose key the site file sets, keeping the site file's own.
+if [ -n "$EXTRA" ]; then
+    python3 - "$BCM" "$EXTRA" <<'PY'
+import sys
+bcm, extra = sys.argv[1:]
+key = lambda l: l.split("=", 1)[0].strip()
+site = {key(l) for l in open(extra)
+        if "=" in l and not l.lstrip().startswith("#")}
+lines = open(bcm).read().split("\n")
+start = lines.index("# ---- " + extra.rsplit("/", 1)[-1])
+out = [l for i, l in enumerate(lines)
+       if i > start or l.lstrip().startswith("#") or "=" not in l
+       or key(l) not in site]
+dropped = len(lines) - len(out)
+open(bcm, "w").write("\n".join(out))
+if dropped:
+    print("mk-config: %d board line(s) replaced by %s" % (dropped, extra))
+PY
+fi
 
 python3 - "$BCM" "$SKU/port_config.ini" "$HERE/platform-chassis.json" "$HERE/platform.json" <<'EOF'
 import json, re, sys
