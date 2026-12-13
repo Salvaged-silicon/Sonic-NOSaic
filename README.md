@@ -8,39 +8,92 @@ scratch against Broadcom's open [OpenBCM](https://github.com/bisdn/OpenBCM)
 SDK.
 
 This is a fork of [sonic-net/sonic-buildimage](https://github.com/sonic-net/sonic-buildimage).
-Our work lives in `platform/nosaic-broadcom/` and
-`device/cisco/x86_64-cisco_n3172tq-r0/`. The rest of the tree is upstream.
+Our work lives in `platform/nosaic-broadcom/`,
+`device/cisco/x86_64-cisco_n3172tq-r0/` and
+`device/arista/x86_64-arista_7050tx_64-r0/`. The rest of the tree is
+upstream.
 
 ## Status
 
-Running on a Nexus 3172TQ in the lab. Verified on hardware:
-
-- syncd and orchagent drive the ASIC through libsai-nosaic.
-- L3 forwarding in hardware: IPv4 and IPv6, ECMP with failover, and eBGP.
-- CoPP: per-trap CPU queues with policers.
-- Untagged VLANs with SVIs, plus FDB learning, ageing and flush.
-- Host interfaces as KNET netdevs.
-- Platform: fans, PSUs, board and ASIC temperatures, the system EEPROM, and
-  copper port LEDs.
-
-Not done yet:
-
-- LAG, ACL, QoS and buffers.
-- Tagged VLAN members.
-- QSFP transceiver control.
-- An installable image.
-
-Today the switch netboots a minimal Linux and fetches the SONiC payload by
-TFTP; nothing is written to the switch.
+| Switch | Chip | State |
+|---|---|---|
+| Cisco Nexus 3172TQ | BCM56854_A2 (Trident II) | Runs SONiC; boots it from bootflash by itself |
+| Arista 7050TX-64 | BCM56855_A2 (Trident II) | Runs SONiC, netbooted from Aboot |
+| Arista 7050SX2-72Q | BCM56860_A0 (Trident II+) | Not started |
 
 Item-by-item status, with how each item was tested, is in
 [`platform/nosaic-broadcom/CHECKLIST.md`](platform/nosaic-broadcom/CHECKLIST.md).
 
-| Switch | Chip | State |
-|---|---|---|
-| Cisco Nexus 3172TQ | BCM56854_A2 (Trident II) | Running, see above |
-| Arista 7050TX-64 | BCM56855_A2 (Trident II) | Not started (same chip family) |
-| Arista 7050SX2-72Q | BCM56860_A0 (Trident II+) | Not started |
+### Cisco Nexus 3172TQ
+
+The first target. Verified on hardware:
+
+- **SONiC stack:** syncd and orchagent drive the ASIC through
+  libsai-nosaic, in sync mode or `-z redis_async`.
+- **L3 in hardware:**
+  - IPv4 and IPv6;
+  - ECMP with failover;
+  - eBGP, and BGP configured from CONFIG_DB by bgpcfgd.
+- **CoPP:** per-trap CPU queues with policers.
+- **L2:** untagged VLANs with SVIs, plus FDB learning and flush.
+- **LAG:** LACP PortChannels, routed and bridged, with RTAG7 hashing. Losing
+  a member dropped 2 of 3500 pings.
+- **ACL:** ingress L3 and L3v6 tables with port scoping, priorities, L4
+  port ranges and per-rule counters.
+- **QoS:** queues and their counters, DSCP/TC maps, queue and port shapers,
+  WRED, and queue buffer limits.
+- **Ports:** 10G copper, plus both of this board's QSFP cage types at 40G:
+  a DAC (CR4) on port 49 and SR4 optics on port 53, each through its
+  BCM84328 retimer.
+- **Host interfaces:** KNET netdevs, including VLAN tag strip and keep.
+- **Platform:** fans, PSUs, board and ASIC temperatures, the system EEPROM,
+  and copper port LEDs.
+- **Boot:** comes back as SONiC unattended after a power cycle, in about 5.5
+  minutes. It boots from bootflash and leaves NX-OS installed beside it;
+  `boot-menu.sh nxos` switches back.
+
+A spare 3172TQ under SONiC was also the far end for the 7050TX-64's tests:
+copper, L2, L3, IPv6, iBGP and a two-member LACP bundle.
+
+Not done on the 3172TQ:
+
+- **Needs the board's register maps first:**
+  - QSFP transceiver control: presence, reset and module EEPROM, so no
+    xcvrd;
+  - chassis and QSFP port LEDs;
+  - watchdog, reboot cause and fan airflow direction.
+
+  Neither NOSaic nor the NX-OS notes have these maps.
+- **Not built yet:**
+  - egress ACLs;
+  - PFC/lossless, and buffer pools programmed into hardware;
+  - mirroring and sFlow;
+  - fan control (the fans stay at the firmware's duty).
+- **Not tested yet:**
+  - tagged VLAN members;
+  - MAC moves;
+  - FDB ageing by timer;
+  - STP through SONiC.
+
+### Arista 7050TX-64
+
+The same chip family, and libsai's object layer and the SONiC userland run
+unchanged. Board support ported from NOSaic:
+
+- the copper PHYs on the Arista SCD's MDIO bus;
+- the QSFP cage lamps;
+- the Aboot boot image.
+
+Tested on hardware:
+
+- all 48 copper ports and all four 40G cages (BiDi optics, and a DAC to a
+  3172TQ);
+- L2, L3, IPv6, iBGP, and LACP with failover;
+- environmentals;
+- the panel LEDs.
+
+It netboots and leaves the flash and `boot-config` untouched, so a reboot
+returns to the installed OS. Installing to flash isn't built yet.
 
 ## Layout
 
@@ -50,9 +103,11 @@ Item-by-item status, with how each item was tested, is in
 | `platform/nosaic-broadcom/OpenBCM/` | Submodule: OpenBCM SDK (sdk-6.5.27) with our KNET and build fixes |
 | `platform/nosaic-broadcom/kernel-modules/bde/` | Builds OpenBCM's BDE and KNET kernel modules for the target kernel |
 | `platform/nosaic-broadcom/tools/nbi-build/` | Builds the netboot image the 3172TQ's loader boots |
+| `platform/nosaic-broadcom/tools/sonic-boot/` | The 3172TQ's boot from bootflash, and the 7050TX-64's Aboot SWI |
 | `platform/nosaic-broadcom/tools/sonic-userspace/` | Builds and starts the SONiC payload: redis, swss daemons, FRR, bgpcfgd, pmon, vlanmgrd |
 | `platform/nosaic-broadcom/tools/lab/` | Console drivers for bring-up and on-switch checks |
 | `device/cisco/x86_64-cisco_n3172tq-r0/` | Port config, `sai.profile`, `config.bcm`, and `sonic_platform` |
+| `device/arista/x86_64-arista_7050tx_64-r0/` | `mk-config.sh` (generates config.bcm and the port files per switch) and `sonic_platform` |
 | `src/sonic-swss`, `src/sonic-sairedis`, `src/sonic-swss-common` | Submodules with small fixes for this platform |
 
 ## Getting started
