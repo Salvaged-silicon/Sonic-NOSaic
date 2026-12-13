@@ -254,6 +254,16 @@ static sai_status_t do_attach(int unit)
         return nosaic_bcm_rv_to_sai(rv);
     }
 
+    /* The copper PHY bus, on a board whose PHYs hang off its board
+     * controller (the 7050TX-64; a no-op without scd_pci in config.bcm).
+     * BEFORE bcm_attach/bcm_init: bcm_init is where the SDK first probes
+     * for external PHYs, and a bus installed after it is too late -- the
+     * probe has already bound every copper port to the internal SerDes and
+     * cached that. See phybus.c. A failure here is reported, not fatal: the
+     * 40G cages do not need this bus, and a switch with dark copper is
+     * easier to debug than one that will not start. */
+    (void)nosaic_phybus_install(unit);
+
     printf("NOSAIC-DIAG: bcm_attach...\n"); fflush(stdout);
     rv = bcm_attach(unit, NULL, NULL, unit);
     if (BCM_FAILURE(rv)) {
@@ -267,6 +277,10 @@ static sai_status_t do_attach(int unit)
         printf("NOSAIC-DIAG: bcm_init failed rv=%d\n", rv); fflush(stdout);
         return nosaic_bcm_rv_to_sai(rv);
     }
+    /* Bind the copper PHYs' driver to the board-controller bus, before any
+     * port is configured: binding re-initialises a port. See phybus.c. */
+    (void)nosaic_phybus_bind(unit);
+
 #ifdef INCLUDE_KNET
     if (g_nosaic_switch.knet_enabled) {
         (void)bcm_knet_netif_traverse(unit, nosaic_knet_stale_netif_cb, NULL);
@@ -447,6 +461,11 @@ static void nosaic_linkscan_cb(int unit, bcm_port_t port, bcm_port_info_t *info)
     /* Before the notification check: the panel should follow link even if
      * nobody has registered for port events yet. */
     if (BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, port)) {
+        int up = BCM_PORT_LINK_STATUS_DOWN;
+
+        if (BCM_SUCCESS(bcm_port_link_status_get(unit, port, &up))) {
+            nosaic_phybus_link_changed(port, up == BCM_PORT_LINK_STATUS_UP);
+        }
         nosaic_port_led_update(unit, port);
     }
     if (cb == NULL || !BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, port)) {
@@ -455,10 +474,34 @@ static void nosaic_linkscan_cb(int unit, bcm_port_t port, bcm_port_info_t *info)
     if (BCM_FAILURE(bcm_port_link_status_get(unit, port, &st))) {
         return;
     }
+    {
+        /* Copper behind the board controller's PHY bus: the SDK's link is
+         * up on every port, cabled or not, and the real answer is phybus's
+         * (link with a negotiated speed). phybus also reports a link that
+         * becomes real, which raises no event here. */
+        int real = nosaic_phybus_link_real(port);
+        if (real >= 0) {
+            st = real ? BCM_PORT_LINK_STATUS_UP : BCM_PORT_LINK_STATUS_DOWN;
+        }
+    }
     memset(&n, 0, sizeof(n));
     n.port_id = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, port);
     n.port_state = (st == BCM_PORT_LINK_STATUS_UP) ? SAI_PORT_OPER_STATUS_UP
                                                    : SAI_PORT_OPER_STATUS_DOWN;
+    cb(1, &n);
+}
+
+void nosaic_port_oper_notify(bcm_port_t port, int up)
+{
+    sai_port_oper_status_notification_t n;
+    sai_port_state_change_notification_fn cb = g_nosaic_switch.port_state_change_cb;
+
+    if (cb == NULL || !BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, port)) {
+        return;
+    }
+    memset(&n, 0, sizeof(n));
+    n.port_id = NOSAIC_OID_MAKE(SAI_OBJECT_TYPE_PORT, 0, port);
+    n.port_state = up ? SAI_PORT_OPER_STATUS_UP : SAI_PORT_OPER_STATUS_DOWN;
     cb(1, &n);
 }
 

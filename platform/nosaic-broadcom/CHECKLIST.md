@@ -241,6 +241,119 @@ has their register/bit maps (see the cross-check below).**
     found). So the stderr redirect stays, now as `py-daemon` for all the
     Python daemons.
 
+## Phase 5b — Second TD2 board: Arista 7050TX-64
+✅ **Built 2026-12-12; runs on the switch, netbooted, 2026-12-12/13.**
+Copper, all four QSFP cages, L2/L3, IPv6, BGP, LAG with failover,
+environmentals and the panel LEDs all tested on hardware. The results are at
+the end of this section. Same silicon family as
+the 3172TQ (BCM56855_A2 on the `BCM56850_A0` driver) and the same BCM84848
+copper PHYs, so libsai's object layer and the whole SONiC userland carry
+over unchanged. Everything board-specific is ported from NOSaic, which runs
+this board (`nosaic-switch/platform/arista-7050tx-64`). What was built:
+
+- **libsai, the copper PHY bus** (`libsai-nosaic/src/phybus.c`, from NOSaic's
+  `datapath/td2/phybus.c` and `phy.c`). The 48 BCM84848s are on the Arista
+  SCD's MDIO accelerators, not the chip's. With `scd_pci` in config.bcm,
+  libsai maps the SCD (`/dev/mem`, needs `iomem=relaxed`), installs
+  `phy_i2c_bus_func_hook_set` before `bcm_attach`, scans for the PHYs'
+  `0x600d`, binds their driver with `bcm_port_probe` after `bcm_init`, and
+  polls (4 PHY reads a second, NOSaic's budget) to set each linked port's
+  MAC interface to its negotiated speed (SGMII ≤ 2.5G, XFI above). A no-op
+  without `scd_pci`, so the 3172TQ is untouched.
+- **libsai, port types from config.bcm**, not port numbers: a cage is a
+  front-panel port whose `portmap_<p>` speed is 40; the BCM84328 handling
+  needs `phy_84328_<p>`; copper is `phy_84848_<p>` or `phy_bus_i2c_<p>`.
+  Same answers as before on the 3172TQ.
+- **The transfer protocol** (`libsai-nosaic/scdmdio/`) is NOSaic's,
+  byte-for-byte, and GPL-2.0 (ported from Arista's driver). NOTICE and its
+  README record that a built libsai.so now carries it.
+- **Device directory** `device/arista/x86_64-arista_7050tx_64-r0`. The
+  config.bcm, `port_config.ini` and `platform.json` are generated per switch
+  by `mk-config.sh` from NOSaic's board config and are gitignored, as NOSaic
+  treats this board's wiring (`ci/check.sh` enforces it). `sonic_platform`
+  reports temperatures and fan duty from NOSaic's cooling loop's log and PSU
+  presence from one SCD register, never touching the SMBus beside the loop.
+- **Boot**: `tools/sonic-boot/build-swi.sh` packs the same kernel and initrd
+  as the NBI into an Aboot SWI with `sonic_board=a7050tx64`; `init` mounts
+  Aboot's flash and runs `a7050tx64-early.sh` (NOSaic's CLI: release the
+  chip and repeater, program the repeater, enable cage TX, start the
+  cooling loop) before the BDE loads. `sonic-setup.sh`, `bgp-start.sh`,
+  `pmon-start.sh`, `gen-port-cfg.sh`, `build-device.sh` take the board, with
+  the 3172TQ as the default; its generated `cfg_db.txt` and device tarball
+  came out identical. `tools/lab/prep-a7050tx64.sh` assembles flash:/sonic/
+  locally (254 MB).
+
+Checked off the switch: libsai builds with no new warnings and the smoke
+test passes; `mk-config.sh` gives 52 ports; the SWI unpacks with every
+member stored; `check.sh` passes.
+
+**On the switch, 2026-12-12/13.**
+
+Boot:
+- Netbooted from Aboot (`boot http://…/sonic-netboot.swi`; the payloads go
+  to RAM and are checked with md5sum; the flash is never mounted read-write).
+- `boot-config` is untouched, so a reboot returns to NOSaic.
+- Aboot is caught through the console with a `holdInAboot` file on flash,
+  removed straight away.
+- create_switch takes about 7 minutes, most of it the PHY firmware.
+
+Far end: the spare 3172TQ under SONiC; for Et51, the NOSaic 3172TQ.
+
+- **Copper.** Every cabled port links at its negotiated speed (10G, or 1G
+  where the far end is 1G); uncabled ports stay down. Three libsai fixes,
+  all from tests here:
+  - The BCM84848s report "Link Up, 0M" on every idle port. Only a link
+    with a real speed counts. Un-matching comes from the poll's own sweep,
+    not the linkscan callback, which used to flap ports every ~15 s
+    (4eaf7dda1).
+  - A disabled copper port is down. The SDK kept reporting the PHY's link
+    after `enable_set(0)`, so a shut LAG member stayed up in orchagent
+    (f001eea77).
+  - The poll's round robin skipped ports. Every idle port spends a read on
+    its false link, so the walk never reached 12 of 48 ports: Et7 never
+    linked, and Et17/Et27 failed on some boots although their PHYs were
+    linked at 10G (141cbded9). `echo <ports> > /tmp/nosaic-phydump` logs a
+    PHY's clause-45 status, read-only.
+- **QSFP cages.** All four up at 40G:
+  - Et49/50/52 run BiDi optics (SR4, no autoneg, the default).
+  - Et51 runs a DAC to the NOSaic 3172TQ's Eth1/51, set up via site.bcm:
+    `qsfp_cr4_57=1` and `phy_an_c73_57..60.0=1`. NOSaic's port map, copied
+    from EOS, turns clause-73 autoneg off on every cage lane. Without it the
+    DAC fell back to clause 37 at 1000 Mb and never heard the far end.
+  - mk-config now replaces board keys with site keys, because the SDK
+    ignores a duplicate config key (d3318a14b).
+  - The NOSaic end needed `qsfp_cr4_57 = 1` in its portmode.conf.
+  - Pings: 200/200 one way and 50/50 the other.
+- **LEDs.** The copper LEDs follow a real link (on the PHYs). The cage lamps
+  are SCD registers at 0xa000; libsai now drives them (a9bbec032).
+  Confirmed on the panel 2026-12-13.
+- **L3.**
+  - IPv4 transit through the 7050: 400/400 and jumbo frames to 9000 B.
+  - IPv6 neighbour discovery and transit: 200/200 plus 8000 B frames.
+  - Routed in hardware: the 7050 kernel's ForwDatagrams stayed flat.
+- **L2.** Untagged VLAN across two copper ports with an SVI: 200/200
+  bridged, MACs learned in hardware, the SVI reachable from both sides.
+- **BGP.** iBGP to the spare. One route each way was installed in both
+  ASICs; loopback to loopback answered 25/25.
+- **LAG.** LACP PortChannel on Et17 + Et27 carried traffic on both
+  members. Shutting Et27 under load lost 3 to 29 of 600 pings per address,
+  and it rejoined within 5 s.
+- **Environmentals.** pmon reports:
+  - temperatures: four board sensors, and the ASIC's nine;
+  - both fan trays: presence, status and speed (cooling is NOSaic's loop);
+  - PSU presence and status only.
+
+Not done or not tested here:
+- ACL and QoS (tested on the 3172TQ, not here).
+- QSFP module EEPROM and xcvrd; NOSaic's board file gives the EEPROM buses
+  (SMBus accelerator 1, buses 0–3, 0x50).
+- PSU voltage, current and power.
+- Fan airflow direction.
+- syncd also reads the 3172TQ's `/opt/config.bcm` from the shared payload
+  before the 7050's own file. It is harmless (loading the 7050's file
+  replaces that set entirely: the 3172TQ's `qsfp_cr4_49` did not survive),
+  but the 7050 payload shouldn't ship it.
+
 ## Phase 6 — TD2+ track (Arista 7050SX2)
 🚧 Gated on Phase 2-5 landing solidly for TD2 first, per the original plan.
 Hardware is in hand (confirmed earlier), not touched since.

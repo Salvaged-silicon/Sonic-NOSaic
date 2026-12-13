@@ -13,6 +13,14 @@
 #
 # Console: press Enter within 5 s of "SONIC-BOOT: autostart" to get a shell
 # without starting SONiC. A file bootflash:sonic/noautostart does the same.
+#
+# The board comes from the kernel command line, sonic_board=<id>, which the
+# boot image sets (build-swi.sh); without it this is the Nexus 3172TQ:
+#   n3172tq    NX-OS bootflash, /dev/sda3, ext4      (sonic-boot.nbi)
+#   a7050tx64  Aboot's flash, /dev/sda1, vfat        (sonic-boot.swi)
+# On the 7050TX the SONiC files live in flash:/sonic/, beside the EOS and
+# NOSaic images, and nothing outside that directory is written; or, with
+# sonic_src= (below), on an HTTP server, and the flash isn't touched at all.
 B=/bin/busybox
 $B mount -t devtmpfs none /dev 2>/dev/null
 $B mkdir -p /dev/pts; $B mount -t devpts devpts /dev/pts   # ptys for sonic-start.sh
@@ -22,25 +30,35 @@ $B mkdir -p /tmp /mnt/bf /var/run/redis /var/log /usr/share/swss
 $B chmod 777 /var/run/redis
 echo "SONIC-BOOT: start"
 
-# bootflash. The eUSB disk takes a few seconds to enumerate. ext4, not ext3:
-# a power cycle leaves the journal dirty, and only the ext4 driver recovers
-# it on a read-only mount.
-$B mknod -m 660 /dev/sda3 b 8 3 2>/dev/null
-i=0
-while [ $i -lt 30 ]; do
-    $B mount -t ext4 -o ro /dev/sda3 /mnt/bf 2>/dev/null && break
-    i=$((i + 1)); $B sleep 1
-done
-D=/mnt/bf/sonic
-if [ ! -f $D/site.env ]; then
-    echo "SONIC-BOOT: no bootflash:sonic/site.env (mount tries: $i); shell only"
-    exec $B sh
-fi
-. $D/site.env
-echo "SONIC-BOOT: bootflash mounted"
+BOARD=n3172tq
+for a in $($B cat /proc/cmdline); do case $a in sonic_board=*) BOARD=${a#sonic_board=} ;; esac; done
+case $BOARD in
+    # Aboot's flash: the USB disk's only partition, FAT. Read-only like
+    # NX-OS's bootflash below.
+    a7050tx64) FLASH=/dev/sda1; FSTYPE=vfat; FMINOR=1 ;;
+    # bootflash. ext4, not ext3: a power cycle leaves the journal dirty, and
+    # only the ext4 driver recovers it on a read-only mount.
+    *)         FLASH=/dev/sda3; FSTYPE=ext4; FMINOR=3 ;;
+esac
+export BOARD
+echo "SONIC-BOOT: board $BOARD"
 
-# Management port.
-if [ -n "$MGMT_IP" ]; then
+# Netboot: with sonic_src=http://<host>:<port>/<dir> on the kernel command
+# line, every file below comes from there into RAM, and the flash is never
+# mounted. The management port then has to come up first, from the command
+# line too: sonic_ip=<addr/len> sonic_gw=<addr> sonic_mac=<mac>.
+NETSRC=; MGMT_IP=; MGMT_GW=; MGMT_MAC=
+for a in $($B cat /proc/cmdline); do
+    case $a in
+        sonic_src=*) NETSRC=${a#sonic_src=} ;;
+        sonic_ip=*)  MGMT_IP=${a#sonic_ip=} ;;
+        sonic_gw=*)  MGMT_GW=${a#sonic_gw=} ;;
+        sonic_mac=*) MGMT_MAC=${a#sonic_mac=} ;;
+    esac
+done
+
+mgmt_up() {
+    [ -n "$MGMT_IP" ] || return 0
     i=0
     while [ ! -e /sys/class/net/eth0 ] && [ $i -lt 20 ]; do i=$((i + 1)); $B sleep 1; done
     [ -n "$MGMT_MAC" ] && $B ip link set eth0 address "$MGMT_MAC"
@@ -48,6 +66,45 @@ if [ -n "$MGMT_IP" ]; then
     $B ip addr add "$MGMT_IP" dev eth0
     [ -n "$MGMT_GW" ] && $B ip route add default via "$MGMT_GW"
     echo "SONIC-BOOT: eth0 $MGMT_IP"
+}
+
+if [ -n "$NETSRC" ]; then
+    D=/tmp/sonic; $B mkdir -p $D
+    mgmt_up
+    # MD5SUMS names every file; fetch them all, then check them all.
+    i=0
+    until $B wget -q -O $D/MD5SUMS "$NETSRC/MD5SUMS"; do
+        i=$((i + 1))
+        [ $i -ge 30 ] && { echo "SONIC-BOOT: can't fetch $NETSRC/MD5SUMS; shell only"; exec $B sh; }
+        $B sleep 2      # the link takes a few seconds after "up"
+    done
+    # Not the SWIs: Aboot already has the one it booted.
+    $B grep -v '\.swi$' $D/MD5SUMS > $D/MD5SUMS.net
+    for f in $($B awk '{print $2}' $D/MD5SUMS.net); do
+        $B wget -q -O $D/$f "$NETSRC/$f" || echo "SONIC-BOOT: fetch failed: $f"
+    done
+    (cd $D && $B md5sum -c -s MD5SUMS.net) ||
+        { echo "SONIC-BOOT: netboot files fail MD5SUMS; shell only"; exec $B sh; }
+    SITE_IP=$MGMT_IP; SITE_GW=$MGMT_GW; SITE_MAC=$MGMT_MAC
+    . $D/site.env
+    MGMT_IP=$SITE_IP; MGMT_GW=$SITE_GW; MGMT_MAC=$SITE_MAC   # already set up
+    echo "SONIC-BOOT: netboot files from $NETSRC"
+else
+    # The USB/eUSB disk takes a few seconds to enumerate.
+    $B mknod -m 660 $FLASH b 8 $FMINOR 2>/dev/null
+    i=0
+    while [ $i -lt 30 ]; do
+        $B mount -t $FSTYPE -o ro $FLASH /mnt/bf 2>/dev/null && break
+        i=$((i + 1)); $B sleep 1
+    done
+    D=/mnt/bf/sonic
+    if [ ! -f $D/site.env ]; then
+        echo "SONIC-BOOT: no $FLASH:sonic/site.env (mount tries: $i); shell only"
+        exec $B sh
+    fi
+    . $D/site.env
+    echo "SONIC-BOOT: flash mounted"
+    mgmt_up
 fi
 
 # Payloads: the SAI runtime (libsai, syncd, redis, their libraries) to /,
@@ -70,6 +127,17 @@ for f in /opt/lib*.so.*; do
     done
 done
 echo "SONIC-BOOT: payloads unpacked"
+# Netboot keeps everything in RAM: drop what is unpacked and not read again.
+[ -n "$NETSRC" ] && $B rm -f $D/sai-payload.tar.gz $D/orchagent-payload.tar.gz \
+    $D/bgpcfgd-py.tar.gz $D/opt-overlay.tar.gz
+
+# The board's own hardware first, where it has any to set up before the
+# switch chip can be reached: on the 7050TX the board controller holds the
+# chip (and the 40G repeater) in reset from power-on, so the BDE would find
+# nothing to probe. See ../sonic-userspace/a7050tx64-early.sh.
+if [ -f $D/$BOARD-early.sh ]; then
+    D=$D $B sh $D/$BOARD-early.sh    # D: flash:/sonic, or the netboot copy in RAM
+fi
 
 $B mknod -m 666 /dev/linux-kernel-bde c 127 0 2>/dev/null
 $B mknod -m 666 /dev/linux-user-bde c 126 0 2>/dev/null

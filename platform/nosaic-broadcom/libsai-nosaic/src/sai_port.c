@@ -26,26 +26,50 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* The six QSFP cages on this board (config.bcm's phy_84328_<port>=1 lines) --
- * the only ports that carry a BCM84328 retimer and need the handling below. */
+/* Which kind of port this is, from the board's config.bcm, never from the
+ * port number: the Nexus 3172TQ has six 40G cages at 49/53/57/61/65/69,
+ * each behind a BCM84328 retimer, and the Arista 7050TX-64 has four at
+ * 49/53/57/61 with no BCM84328 at all.
+ *
+ * A QSFP cage is a front-panel port whose portmap_<port> lane speed is 40G
+ * or more ("77:40"). The subsidiary lanes of a cage ("78:10:i") are not
+ * front-panel ports (sai_switch.c drops them), so they never count. */
 static int nosaic_port_is_qsfp_cage(bcm_port_t p)
 {
-    static const bcm_port_t cages[] = { 49, 53, 57, 61, 65, 69 };
-    size_t i;
-    for (i = 0; i < sizeof(cages) / sizeof(cages[0]); i++) {
-        if (cages[i] == p) {
-            return 1;
-        }
+    int unit = g_nosaic_switch.bcm_unit;
+    char *pm, *end;
+
+    if (!BCM_PBMP_MEMBER(g_nosaic_switch.front_panel_ports, p)) {
+        return 0;
     }
-    return 0;
+    pm = soc_property_port_get_str(unit, p, "portmap");
+    if (pm == NULL || strtol(pm, &end, 10) <= 0 || *end != ':') {
+        return 0;
+    }
+    return strtol(end + 1, NULL, 10) >= 40;
 }
 
-/* The 48 front-panel copper ports on this board (config.bcm's
- * phy_84848_<port>=1 lines, declared for all of 1-48) -- everything that
- * is not one of the six QSFP cages above. */
+/* Does this cage have a BCM84328 retimer in front of it? Declared by the
+ * board's phy_84328_<port>=1 lines (the Nexus 3172TQ). The cage-enable bit
+ * and the tuning below are that part's, and mean nothing anywhere else. */
+static int nosaic_port_has_84328(int unit, bcm_port_t p)
+{
+    return soc_property_port_get(unit, p, "phy_84328", 0) != 0;
+}
+
+/* Is this a 10GBASE-T port behind a BCM84848? The Nexus 3172TQ declares
+ * phy_84848_<port>=1 for its 48 copper ports. The 7050TX-64 declares
+ * phy_bus_i2c_<port>=1 instead, because its BCM84848s hang off the board
+ * controller's MDIO bus rather than the switch chip's (see phybus.c). */
 static int nosaic_port_is_copper_84848(bcm_port_t p)
 {
-    return !nosaic_port_is_qsfp_cage(p) && p >= 1 && p <= 48;
+    int unit = g_nosaic_switch.bcm_unit;
+
+    if (nosaic_port_is_qsfp_cage(p)) {
+        return 0;
+    }
+    return soc_property_port_get(unit, p, "phy_84848", 0) != 0 ||
+           nosaic_phybus_port(unit, p);
 }
 
 /* Does config-capture/config.bcm mark this cage as DAC-wired? The chip
@@ -158,6 +182,9 @@ static void nosaic_phy_cage_enable(int unit, bcm_port_t port)
     uint16 addr = 0, v = 0;
     bcm_port_if_t iface;
 
+    if (!nosaic_port_has_84328(unit, port)) {
+        return; /* no BCM84328 in front of this cage (the 7050TX-64) */
+    }
     if (soc_phy_cfg_addr_get(unit, port, 0, &addr) < 0 || addr == 0) {
         printf("NOSAIC-DIAG: port %d: no MDIO address for the retimer; "
                "cage will not link\n", port);
@@ -611,6 +638,15 @@ static sai_status_t nosaic_get_port_attribute(
             rv = bcm_port_link_status_get(g_nosaic_switch.bcm_unit, p, &ival);
             if (BCM_FAILURE(rv)) {
                 return nosaic_bcm_rv_to_sai(rv);
+            }
+            {
+                /* Copper on the board controller's PHY bus: link with a
+                 * real speed, not the SDK's link (see phybus.c). */
+                int real = nosaic_phybus_link_real(p);
+                if (real >= 0) {
+                    ival = real ? BCM_PORT_LINK_STATUS_UP
+                                : BCM_PORT_LINK_STATUS_DOWN;
+                }
             }
             attr_list[i].value.s32 =
                 (ival == BCM_PORT_LINK_STATUS_UP) ? SAI_PORT_OPER_STATUS_UP

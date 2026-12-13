@@ -22,8 +22,9 @@ $B sed 's/^\( *ipv[46]:\) 514$/\1 64/' /opt/py/constants.yml > /etc/sonic/consta
 printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/frr10/lib exec /opt/frr10/vtysh "$@"\n' > /usr/bin/vtysh
 $B chmod +x /usr/bin/vtysh
 export PATH=/opt/py/bin:/usr/bin:$PATH
-# device_info.get_platform() otherwise looks for machine.conf.
-export PLATFORM=x86_64-cisco_n3172tq-r0
+# device_info.get_platform() otherwise looks for machine.conf; sonic-setup.sh
+# wrote this board's there.
+export PLATFORM=$($B sed -n 's/^onie_platform=//p' /host/machine.conf)
 
 # ConfigDBConnector waits for CONFIG_DB_INITIALIZED (cfg_db.txt sets it);
 # bound it so a missing flag fails instead of hanging the console.

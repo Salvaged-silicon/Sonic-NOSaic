@@ -72,10 +72,10 @@ BDE_SOURCES := \
   $(SDK)/systems/linux/kernel/user/shared/bcm-knet-kcom.c \
   $(SDK)/make/version.c
 
-OUR_SOURCES := src/sai_entry.c src/sai_switch.c src/sai_port.c src/sai_vlan.c src/sai_fdb.c src/sai_bridge.c src/sai_virtual_router.c src/sai_router_interface.c src/sai_neighbor.c src/sai_next_hop.c src/sai_next_hop_group.c src/sai_route.c src/sai_hostif.c src/sai_stp.c src/sai_policer.c src/sai_lag.c src/sai_acl.c src/sai_qos.c src/bde_init.c
+OUR_SOURCES := src/sai_entry.c src/sai_switch.c src/sai_port.c src/sai_vlan.c src/sai_fdb.c src/sai_bridge.c src/sai_virtual_router.c src/sai_router_interface.c src/sai_neighbor.c src/sai_next_hop.c src/sai_next_hop_group.c src/sai_route.c src/sai_hostif.c src/sai_stp.c src/sai_policer.c src/sai_lag.c src/sai_acl.c src/sai_qos.c src/bde_init.c src/phybus.c
 
 BDE_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(notdir $(BDE_SOURCES)))
-OUR_OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(OUR_SOURCES))
+OUR_OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(OUR_SOURCES)) $(BUILD)/scdmdio.o
 STUB_OBJS := $(BUILD)/stub_config_defaults.o $(BUILD)/stub_pli_extras.o
 
 vpath %.c $(SDK)/systems/linux/kernel/user/shared:$(SDK)/systems/bde/linux/user:$(SDK)/systems/bde/linux/shared:$(SDK)/systems/bde/pli:$(SDK)/make
@@ -114,6 +114,11 @@ $(BUILD)/%.o: %.c | $(BUILD)
 
 $(BUILD)/%.o: src/%.c src/sai_nosaic_internal.h | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# GPL-2.0, in its own directory (see scdmdio/README.md). Plain C with no
+# SDK headers, so it does not take the SDK's CFLAGS.
+$(BUILD)/scdmdio.o: scdmdio/scdmdio.c scdmdio/scdmdio.h | $(BUILD)
+	$(CC) -fPIC -Wall -Werror -O2 -g -c $< -o $@
 
 $(BUILD)/stub_config_defaults.c: | $(BUILD)
 	@printf '%s\n' \

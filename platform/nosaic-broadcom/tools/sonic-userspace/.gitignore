@@ -1,1 +1,3 @@
 cfg_db.local.txt
+# Generated with this switch's lanes (gen-port-cfg.sh a7050tx64).
+cfg_db-a7050tx64.txt

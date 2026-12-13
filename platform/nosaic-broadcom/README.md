@@ -103,12 +103,14 @@ PoE, TWAMP, ...) should return `SAI_STATUS_NOT_SUPPORTED` explicitly.
 ```
 platform/nosaic-broadcom/
   OpenBCM/              # submodule: OpenBCM SDK (sdk-6.5.27) with our fixes
-  libsai-nosaic/        # the SAI: src/ (one file per SAI API), test/ (hardware harness, smoke test)
+  libsai-nosaic/        # the SAI: src/ (one file per SAI API, phybus.c), test/ (hardware harness, smoke test)
+  libsai-nosaic/scdmdio/ # GPL-2.0: the Arista SCD's MDIO protocol, from NOSaic (7050TX-64 copper)
   ci/                   # check.sh: the fast CI checks, runnable locally
   kernel-modules/bde/   # builds BDE and KNET as nosaic_bde/nosaic_user_bde/nosaic_knet.ko
   tools/nbi-build/      # netboot image builder for the 3172TQ loader
+  tools/sonic-boot/     # boot from flash: init, NBI (3172TQ) and Aboot SWI (7050TX-64) builders
   tools/sonic-userspace/ # SONiC payload build and bring-up scripts
-  tools/lab/            # console drivers (hwsonic.sh, runchk.sh)
+  tools/lab/            # console drivers (hwsonic.sh, runchk.sh), boot staging (prep-*.sh)
   docs/                 # nbi-build, syncd dev build, retimer capture
   config-capture/       # config.bcm and port map for the N3172TQ
   CHECKLIST.md          # current status, item by item

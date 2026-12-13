@@ -222,6 +222,24 @@ extern sai_stp_api_t nosaic_stp_api;
 int nosaic_port_link_is_real(int unit, bcm_port_t p);
 void nosaic_port_led_update(int unit, bcm_port_t p);
 
+/* phybus.c: copper PHYs on an Arista board controller's MDIO bus (the
+ * 7050TX-64), declared in config.bcm by scd_pci and phy_bus_i2c_<port>.
+ * Every function is a no-op on a board without them. install: before
+ * bcm_attach. bind: after bcm_init, before ports are configured; starts the
+ * poll that matches each port's MAC interface to its negotiated speed.
+ * link_changed: from the linkscan callback. port: is p on that bus? */
+int nosaic_phybus_install(int unit);
+int nosaic_phybus_bind(int unit);
+void nosaic_phybus_link_changed(bcm_port_t p, int up);
+int nosaic_phybus_port(int unit, bcm_port_t p);
+/* Copper ports on the PHY bus: link means link AND a negotiated speed
+ * (every one reports "Link Up with Speed 0M" otherwise). Returns -1 for a
+ * port that isn't on the bus, whose SDK link status stands as it is. */
+int nosaic_phybus_link_real(bcm_port_t p);
+/* sai_switch.c: tell orchagent a port's oper state (no-op until it has
+ * registered for port events). */
+void nosaic_port_oper_notify(bcm_port_t p, int up);
+
 /* sai_vlan.c: was vid created through the SAI VLAN API? sai_bridge.c: does
  * this bcm port have a SAI bridge port? sai_fdb.c: start reporting learned
  * and aged MACs to fdb_event_cb (called once, after attach). */

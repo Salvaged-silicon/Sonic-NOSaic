@@ -36,16 +36,21 @@ get lag-payload.tar.gz /tmp/lag.tgz && $B rm -rf /opt/team && $B tar xzf /tmp/la
   for m in team team_mode_loadbalance team_mode_roundrobin team_mode_activebackup team_mode_broadcast team_mode_random; do
     $B grep -q "^$m " /proc/modules || $B insmod /opt/team/ko/$m.ko; done; }
 $B mkdir -p /etc/sonic /zmq_swss; $B cp /opt/copp_cfg.json /etc/sonic/
-# Platform files, laid out as on a stock image (device-n3172tq.tar.gz is
-# device/cisco/x86_64-cisco_n3172tq-r0, packed by build-device.sh). syncd
-# runs with -p /usr/share/sonic/hwsku/sai.profile, which names config.bcm.
-P=x86_64-cisco_n3172tq-r0; $B mkdir -p /usr/share/sonic/device /host
-get device-n3172tq.tar.gz /tmp/dev.tgz && $B rm -rf /usr/share/sonic/device/$P && $B tar xzf /tmp/dev.tgz -C /usr/share/sonic/device
-$B ln -sfn /usr/share/sonic/device/$P /usr/share/sonic/platform; $B ln -sfn /usr/share/sonic/device/$P/Nexus-3172TQ /usr/share/sonic/hwsku
-printf 'onie_platform=%s\nonie_machine=cisco_n3172tq\nonie_arch=x86_64\n' $P > /host/machine.conf
+# Platform files, laid out as on a stock image (device-<board>.tar.gz is the
+# board's device/ directory, packed by build-device.sh). syncd runs with
+# -p /usr/share/sonic/hwsku/sai.profile, which names config.bcm. BOARD comes
+# from the boot image (../sonic-boot/init); unset is the Nexus 3172TQ.
+case ${BOARD:-n3172tq} in
+  a7050tx64) P=x86_64-arista_7050tx_64-r0; SKU=Arista-7050TX-64; M=arista_7050tx_64; CFG=cfg_db-a7050tx64.txt ;;
+  *)         P=x86_64-cisco_n3172tq-r0;    SKU=Nexus-3172TQ;     M=cisco_n3172tq;    CFG=cfg_db.txt ;;
+esac
+$B mkdir -p /usr/share/sonic/device /host
+get device-${BOARD:-n3172tq}.tar.gz /tmp/dev.tgz && $B rm -rf /usr/share/sonic/device/$P && $B tar xzf /tmp/dev.tgz -C /usr/share/sonic/device
+$B ln -sfn /usr/share/sonic/device/$P /usr/share/sonic/platform; $B ln -sfn /usr/share/sonic/device/$P/$SKU /usr/share/sonic/hwsku
+printf 'onie_platform=%s\nonie_machine=%s\nonie_arch=x86_64\n' $P $M > /host/machine.conf
 for n in 0 1 2 3 5 6 7 8 9 10 11 14; do $R -n $n flushdb >/dev/null; done
 $R config set notify-keyspace-events AKE >/dev/null
-get cfg_db.txt /tmp/cfg_db.txt && $B grep -v "^#" /tmp/cfg_db.txt | $R -n 4 >/dev/null
+get $CFG /tmp/cfg_db.txt && $B grep -v "^#" /tmp/cfg_db.txt | $R -n 4 >/dev/null
 # Site-specific overlay (switch MAC, addresses): cfg_db.local.txt, kept out
 # of the repo (see cfg_db.local.txt.example). Loaded after, so it wins.
 get cfg_db.local.txt /tmp/cfg_db.local.txt 2>/dev/null && $B grep -v "^#" /tmp/cfg_db.local.txt | $R -n 4 >/dev/null
