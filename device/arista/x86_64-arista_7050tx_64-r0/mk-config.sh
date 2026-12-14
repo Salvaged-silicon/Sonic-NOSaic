@@ -61,6 +61,12 @@ done
     echo "scd_qsfp_led_53=0xa040"
     echo "scd_qsfp_led_57=0xa080"
     echo "scd_qsfp_led_61=0xa0c0"
+    # SONiC's 8 traffic classes, one unicast and one multicast queue each
+    # (libsai-nosaic sai_qos.c). The SDK's default is 4 (BCM_COS_DEFAULT),
+    # which leaves queues 4-7 without counters. Same line as the 3172TQ's.
+    echo
+    echo "# ---- SONiC QoS"
+    echo "bcm_num_cos=8"
 } > "$BCM"
 
 # Site keys replace board keys (see the usage above): drop every earlier

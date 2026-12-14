@@ -342,9 +342,47 @@ Far end: the spare 3172TQ under SONiC; for Et51, the NOSaic 3172TQ.
   - temperatures: four board sensors, and the ASIC's nine;
   - both fan trays: presence, status and speed (cooling is NOSaic's loop);
   - PSU presence and status only.
+- **ACL and QoS (2026-12-13).** The 3172TQ's tests, rerun with the 7050 as
+  the switch under test and the spare 3172TQ as the traffic source. Traffic
+  entered on Et17 (Ethernet16) and was routed out Et37 (Ethernet36) to a
+  netns on the spare. All CONFIG_DB-driven, runtime only, removed
+  afterwards.
+  - Found first: the 7050's config.bcm had no `bcm_num_cos=8` (only the
+    3172TQ's had it), so the SDK ran 4 classes. mk-config now emits it, and
+    libsai logged "8 classes per port".
+  - ACL, an ingress L3 table:
+    - DROP ICMP from the spare on Ethernet16: 5/5 → 0/5, both to the switch
+      and routed through it. The rule's counter read exactly 10.
+    - Port scoping with a /24 rule: Ethernet16 only, Ethernet36 only and
+      both each dropped exactly the traffic entering the bound port.
+      Rebinding live worked.
+    - Priority: FORWARD for the spare at 200 over the /24 DROP at 100 let
+      the spare through while the netns stayed dropped.
+    - L4_DST_PORT_RANGE 33434-33534 dropped UDP traceroute probes. Moved to
+      40000-40100 (ASIC_DB `40000,40100`), the same probes passed.
+    - L3V6: DROP ICMPv6 from the spare: 5/5 → 0/5, counter 5, and 5/5 again
+      once removed.
+    - Teardown left no ACL objects and both ports unbound.
+  - QoS, on Ethernet36's egress queues:
+    - DSCP 46 → TC 5 → queue 6: all 30 DSCP-46 probes counted in queue 6.
+      Queues 4-7 work only with `bcm_num_cos=8`.
+    - Queue 0 shaped to 256 kbit/s: RTT 0.18 ms avg → up to 24 s, with no
+      drops (the default queue limit is a static 12.5 MB).
+    - Plus a 20 KB static buffer profile: the SDK read back shared 19968
+      (was 12500592), RTT capped at 1.08 s, and 1157 drops were counted.
+    - WRED instead (green 10-40 KB, p100): read back 10192-40144 bytes,
+      1150 drops counted. Peak RTT was 3.9 s, against 1.04 s on the 3172TQ;
+      not looked into.
+    - Port shaper at 256 kbit/s with the queue unshaped: RTT up to 21 s.
+    - Teardown restored the read-back defaults (DRR weight 1, no shaper,
+      WRED off, maps default). 0 orchagent ERR lines since boot.
+  - The 7050's console sometimes lost a long typed command line without an
+    error (cause not found). The test steps then ran as short scripts the
+    switch fetched over HTTP.
 
 Not done or not tested here:
-- ACL and QoS (tested on the 3172TQ, not here).
+- ACL REDIRECT, LAG binding and the other gaps listed under item 8 (as on
+  the 3172TQ).
 - QSFP module EEPROM and xcvrd; NOSaic's board file gives the EEPROM buses
   (SMBus accelerator 1, buses 0–3, 0x50).
 - PSU voltage, current and power.

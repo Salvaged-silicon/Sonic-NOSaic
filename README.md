@@ -89,6 +89,9 @@ Tested on hardware:
 - all 48 copper ports and all four 40G cages (BiDi optics, and a DAC to a
   3172TQ);
 - L2, L3, IPv6, iBGP, and LACP with failover;
+- ingress ACLs (IPv4 and IPv6, port scoping, priorities, L4 ranges,
+  counters) and QoS (DSCP/TC maps to all 8 queues, queue and port shapers,
+  queue buffer limits, WRED);
 - environmentals;
 - the panel LEDs.
 

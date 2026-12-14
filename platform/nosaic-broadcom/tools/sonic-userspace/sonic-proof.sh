@@ -1,6 +1,6 @@
 #!/bin/sh
-# sonic-proof.sh: one-screen summary showing SONiC driving the N3172TQ's
-# ASIC through libsai-nosaic. Prints no addresses or MACs, so the output
+# sonic-proof.sh: one-screen summary showing SONiC driving the switch's
+# ASIC (N3172TQ or 7050TX-64) through libsai-nosaic. Prints no addresses or MACs, so the output
 # can be shared. Run on the switch: busybox sh sonic-proof.sh
 R="/opt/redis-cli -s /var/run/redis/redis.sock"
 B=busybox
@@ -11,7 +11,10 @@ echo "=== SONiC on $(md hwsku)  [$(md platform)] ==="
 echo "kernel $($B uname -r), up $($B uptime | $B sed 's/.*up *//; s/, *load.*//')"
 echo
 echo "ASIC on PCI:"
-$B grep -i 14e4b854 /proc/bus/pci/devices | $B awk '{print "  14e4:b854  Broadcom BCM56854 (Trident II), driver " $NF}'
+for id in b854:BCM56854 b855:BCM56855; do
+    $B grep -i "14e4${id%%:*}" /proc/bus/pci/devices |
+        $B awk -v d="${id%%:*}" -v c="${id#*:}" '{print "  14e4:" d "  Broadcom " c " (Trident II), driver " $NF}'
+done
 echo "SAI:"
 echo "  syncd -> libsai.so (libsai-nosaic on OpenBCM)"
 echo "  config: $($B basename "$($B sed -n 's/^SAI_INIT_CONFIG_FILE=//p' /usr/share/sonic/hwsku/sai.profile)")"
@@ -38,10 +41,13 @@ echo
 v4=$($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_ROUTE_ENTRY:*' | $B grep -vc '::\|fe80')
 v6=$($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_ROUTE_ENTRY:*' | $B grep -c '::\|fe80')
 echo "Programmed into the ASIC via SAI (ASIC_DB):"
-echo "  routes: $v4 IPv4, $v6 IPv6   neighbors: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_NEIGHBOR_ENTRY:*' | $B wc -l)"
+# Includes the entries SONiC always programs (0.0.0.0/0, ::/0, fe80::/10).
+echo "  routes: $v4 IPv4, $v6 IPv6 (SONiC's defaults included)   neighbors: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_NEIGHBOR_ENTRY:*' | $B wc -l)"
 echo "  router interfaces: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_ROUTER_INTERFACE:*' | $B wc -l)   host interfaces: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_HOSTIF:*' | $B wc -l)"
 echo
-echo "FRR: $(/usr/bin/vtysh -c 'show version' | $B head -1 | $B cut -d' ' -f1-2), routes: $(/usr/bin/vtysh -c 'show ip route summary' | $B awk '/^Totals/{print $2}') IPv4"
+# FRR's version only: its route count includes the management port's routes,
+# which the ASIC never sees, and read as a mismatch with the ASIC_DB count.
+echo "FRR: $(/usr/bin/vtysh -c 'show version' | $B head -1 | $B cut -d' ' -f1-2)"
 echo
 echo "Platform (STATE_DB, via sonic_platform and pmon):"
 echo "  fans: $($R -n 6 keys 'FAN_INFO|*' | $B wc -l)   PSUs: $($R -n 6 keys 'PSU_INFO|*' | $B wc -l)   board temp sensors: $($R -n 6 keys 'TEMPERATURE_INFO|*' | $B wc -l)"
