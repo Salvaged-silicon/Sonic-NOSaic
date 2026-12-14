@@ -45,10 +45,9 @@ echo "Programmed into the ASIC via SAI (ASIC_DB):"
 echo "  routes: $v4 IPv4, $v6 IPv6 (SONiC's defaults included)   neighbors: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_NEIGHBOR_ENTRY:*' | $B wc -l)"
 echo "  router interfaces: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_ROUTER_INTERFACE:*' | $B wc -l)   host interfaces: $($R -n 1 keys 'ASIC_STATE:SAI_OBJECT_TYPE_HOSTIF:*' | $B wc -l)"
 echo
-# FRR's table also holds the management port's routes (eth0), which the
-# ASIC never sees, so its count doesn't match the ASIC_DB one.
-mgmt=$(/usr/bin/vtysh -c 'show ip route' | $B grep -E '^[A-Z]' | $B grep -c 'eth0')
-echo "FRR: $(/usr/bin/vtysh -c 'show version' | $B head -1 | $B cut -d' ' -f1-2), routes: $(/usr/bin/vtysh -c 'show ip route summary' | $B awk '/^Totals/{print $2}') IPv4, $mgmt of them on the management port"
+# FRR's version only: its route count includes the management port's routes,
+# which the ASIC never sees, and read as a mismatch with the ASIC_DB count.
+echo "FRR: $(/usr/bin/vtysh -c 'show version' | $B head -1 | $B cut -d' ' -f1-2)"
 echo
 echo "Platform (STATE_DB, via sonic_platform and pmon):"
 echo "  fans: $($R -n 6 keys 'FAN_INFO|*' | $B wc -l)   PSUs: $($R -n 6 keys 'PSU_INFO|*' | $B wc -l)   board temp sensors: $($R -n 6 keys 'TEMPERATURE_INFO|*' | $B wc -l)"
